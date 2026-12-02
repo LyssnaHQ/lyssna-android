@@ -1,0 +1,62 @@
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const root = dirname(fileURLToPath(import.meta.url));
+const desktop = resolve(process.argv[2] ?? resolve(root, "../../../Lyssna"));
+const parser = resolve(process.argv[3] ?? resolve(desktop, "../lyssna-lyrics"));
+const output = resolve(process.argv[4] ?? resolve(root, "../../build/tweak/web"));
+if (!existsSync(resolve(desktop, "node_modules/vite/package.json"))) {
+  throw new Error("Install the dependencies in the Lyssna desktop checkout before building the APK.");
+}
+
+const requireDesktop = createRequire(resolve(desktop, "package.json"));
+const { build } = await import(pathToFileURL(requireDesktop.resolve("vite")).href);
+const { default: react } = await import(pathToFileURL(requireDesktop.resolve("@vitejs/plugin-react")).href);
+const frontend = resolve(desktop, "frontend");
+const pkg = JSON.parse(readFileSync(resolve(desktop, "package.json"), "utf8"));
+
+await build({
+  configFile: false,
+  root,
+  base: "./",
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_PLATFORM__: '"android"' },
+  resolve: {
+    alias: [
+      { find: "@desktop", replacement: frontend },
+      { find: "@ttml", replacement: resolve(parser, "src/local-lyrics.ts") },
+      { find: "react", replacement: resolve(desktop, "node_modules/react") },
+      { find: "react-dom", replacement: resolve(desktop, "node_modules/react-dom") },
+      { find: "lucide-react", replacement: resolve(desktop, "node_modules/lucide-react") },
+      { find: "@fontsource/metropolis", replacement: resolve(desktop, "node_modules/@fontsource/metropolis") },
+    ],
+  },
+  plugins: [
+    react({ include: /[\\/](frontend|web)[\\/].*\.[jt]sx?$/ }),
+    {
+      name: "lyssna-android-host",
+      enforce: "pre",
+      resolveId(source, importer) {
+        if (source === "./bridge" && importer?.startsWith(frontend.replaceAll("\\", "/") + "/")) {
+          return resolve(root, "bridge.ts");
+        }
+      },
+      transform(source, id) {
+        if (id.endsWith("/frontend/components.tsx") && source.includes("function TimedLyricsPreview(")) {
+          return source + "\nexport { TimedLyricsPreview };";
+        }
+      },
+      generateBundle() {
+        for (const [fileName, path] of [
+          ["DESKTOP-LICENSE.txt", resolve(desktop, "LICENSE")],
+          ["DESKTOP-THIRD-PARTY-NOTICES.txt", resolve(desktop, "THIRD_PARTY_NOTICES.md")],
+          ["TTML-PARSER-LICENSE.txt", resolve(parser, "LICENSE")],
+        ]) {
+          this.emitFile({ type: "asset", fileName, source: readFileSync(path, "utf8") });
+        }
+      },
+    },
+  ],
+  build: { outDir: output, emptyOutDir: true, target: "chrome110", reportCompressedSize: false },
+});
