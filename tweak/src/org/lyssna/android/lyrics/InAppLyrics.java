@@ -463,18 +463,20 @@ public final class InAppLyrics {
                 long duration = current != null ? current.duration() : 0;
                 String isrc = current != null ? current.isrc() : null;
                 Optional<String> lyrics = client.loadSpotifyDocument(id, isrc, duration);
-                if (lyrics.isEmpty() || !hasWordTiming(lyrics.get())) {
+                boolean fromLyssna = lyrics.isPresent() && isLyssnaSource(lyrics.get());
+                if (!fromLyssna && (lyrics.isEmpty() || !hasWordTiming(lyrics.get()))) {
                     if (current != null) {
                         if (isrc == null || isrc.isEmpty()) {
                             isrc = client.resolveIsrc(null, current.title(), current.artist(), duration);
                             if (lyrics.isEmpty() && isrc != null) {
                                 lyrics = client.loadSpotifyDocument(id, isrc, duration);
+                                fromLyssna = lyrics.isPresent() && isLyssnaSource(lyrics.get());
                             }
                         }
                         if (lyrics.isEmpty()) {
                             lyrics = client.loadAppleTrackDocument(isrc, current.title(), current.artist(), duration);
                         }
-                        if (lyrics.isEmpty() || !hasWordTiming(lyrics.get())) {
+                        if (!fromLyssna && (lyrics.isEmpty() || !hasWordTiming(lyrics.get()))) {
                             Optional<String> lrcRed = client.loadLrcRedDocument(
                                 isrc, current.title(), current.artist(), duration);
                             if (lrcRed.isPresent() && (lyrics.isEmpty() || hasWordTiming(lrcRed.get()))) {
@@ -492,8 +494,26 @@ public final class InAppLyrics {
             }
         }
 
+        private static boolean isLyssnaSource(String documentJson) {
+            if (documentJson == null) return false;
+            try {
+                JSONObject doc = new JSONObject(documentJson);
+                String source = doc.optString("source", "");
+                return "lyssna".equals(source) || (source.isEmpty() && doc.has("song"));
+            } catch (JSONException ignored) {
+                return false;
+            }
+        }
+
         private static boolean hasWordTiming(String documentJson) {
-            return documentJson != null && documentJson.contains("<span") && documentJson.contains("begin=");
+            if (documentJson == null) return false;
+            try {
+                // Go's encoding/json escapes '<' as \u003c, so inspect the decoded TTML string.
+                String ttml = new JSONObject(documentJson).optString("ttml", "");
+                return ttml.contains("<span") && ttml.contains("begin=");
+            } catch (JSONException ignored) {
+                return false;
+            }
         }
 
         private void showResult(String id, Optional<String> lyrics, String emptyStatus) {
