@@ -7,10 +7,13 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Optional;
@@ -18,16 +21,35 @@ import java.util.regex.Pattern;
 
 /** Fetches public lyrics from the Lyssna catalogue. */
 public final class LyssnaLyricsClient {
+    private static final String API = "https://api.lyssna.org";
     private static final Pattern TRACK_ID = Pattern.compile("[A-Za-z0-9]{22}");
     private static final int MAX_BYTES = 1024 * 1024;
+    private static final int MAX_DIFFICULTY = 28;
+    private static final long RETRY_AFTER_MS = 30_000;
+    private static final Object INSTALL_LOCK = new Object();
+    private static String cachedInstall;
+    private static boolean installLoaded;
+    private static long retryAfterMs;
+
     private final String apiKey;
+    private final InstallStore installStore;
+
+    public interface InstallStore {
+        String read();
+        void write(String value);
+    }
 
     public LyssnaLyricsClient() {
-        this(null);
+        this(null, null);
     }
 
     public LyssnaLyricsClient(String apiKey) {
+        this(apiKey, null);
+    }
+
+    public LyssnaLyricsClient(String apiKey, InstallStore installStore) {
         this.apiKey = apiKey == null || apiKey.isBlank() ? null : apiKey.trim();
+        this.installStore = installStore;
     }
 
     /** Call on a worker thread with the Spotify track ID. An empty result means a catalogue miss. */
@@ -42,7 +64,7 @@ public final class LyssnaLyricsClient {
             throw new IllegalArgumentException("Expected a Spotify track ID");
         }
         String query = apiKey == null ? "?source=lyssna" : "";
-        return fetchJson("https://api.lyssna.org/v1/lyrics/spotify/" + trackId + query, true);
+        return fetchJson(API + "/v1/lyrics/spotify/" + trackId + query, true);
     }
 
     /** Falls back to Apple Music via Lyssna by matching title, artist, and duration in the iTunes catalogue. */
@@ -57,36 +79,158 @@ public final class LyssnaLyricsClient {
         long appleId = matchAppleSong(search.get(), title, artist, durationMs);
         if (appleId <= 0) return Optional.empty();
         return fetchJson(
-            "https://api.lyssna.org/v1/lyrics/apple_music/" + appleId + "?source=apple_music&duration_ms=" + durationMs,
+            API + "/v1/lyrics/apple_music/" + appleId + "?source=apple_music&duration_ms=" + durationMs,
             true);
     }
 
     private Optional<String> fetchJson(String endpoint, boolean includeKey) throws IOException {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            URL url = new URL(endpoint);
+            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(8_000);
+            connection.setReadTimeout(8_000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", "Lyssna-Android/0.1");
+            if (includeKey && apiKey != null) {
+                connection.setRequestProperty("Lyssna-Key", apiKey);
+                String install = installHeader();
+                if (install != null) {
+                    connection.setRequestProperty("Lyssna-Install", install);
+                }
+            }
+            try {
+                int status = connection.getResponseCode();
+                if (status == HttpURLConnection.HTTP_UNAUTHORIZED && includeKey && isPublishableKey() && attempt == 0) {
+                    forgetInstall();
+                    continue;
+                }
+                if (status == HttpURLConnection.HTTP_NOT_FOUND) return Optional.empty();
+                if (status != HttpURLConnection.HTTP_OK) {
+                    throw new IOException("Lyrics catalogue returned HTTP " + status);
+                }
+                if (connection.getContentLengthLong() > MAX_BYTES) {
+                    throw new IOException("Lyrics response is too large");
+                }
+                try (InputStream input = connection.getInputStream()) {
+                    return Optional.of(read(input));
+                }
+            } finally {
+                connection.disconnect();
+            }
+        }
+        return Optional.empty();
+    }
+
+    private boolean isPublishableKey() {
+        return apiKey != null && apiKey.startsWith("lk_pub_");
+    }
+
+    private String installHeader() {
+        if (!isPublishableKey()) return null;
+        synchronized (INSTALL_LOCK) {
+            if (!installLoaded) {
+                installLoaded = true;
+                String stored = installStore != null ? installStore.read() : null;
+                if (stored != null && !stored.isBlank()) cachedInstall = stored.trim();
+            }
+            if (cachedInstall != null) return cachedInstall;
+            long now = System.currentTimeMillis();
+            if (now < retryAfterMs) return null;
+            try {
+                String registered = registerInstall();
+                cachedInstall = registered;
+                retryAfterMs = 0;
+                if (installStore != null) installStore.write(registered);
+                return registered;
+            } catch (IOException | JSONException ignored) {
+                retryAfterMs = now + RETRY_AFTER_MS;
+                return null;
+            }
+        }
+    }
+
+    private void forgetInstall() {
+        synchronized (INSTALL_LOCK) {
+            cachedInstall = null;
+            installLoaded = true;
+            retryAfterMs = 0;
+            if (installStore != null) installStore.write("");
+        }
+    }
+
+    private String registerInstall() throws IOException, JSONException {
+        JSONObject challenge = new JSONObject(postJson(API + "/v1/installs/challenge", "{}"));
+        String token = challenge.getString("challenge");
+        int difficulty = challenge.getInt("difficulty");
+        if (difficulty < 0 || difficulty > MAX_DIFFICULTY) {
+            throw new IOException("Unsupported install challenge difficulty");
+        }
+        long counter = solveChallenge(token, difficulty);
+        String body = new JSONObject()
+            .put("challenge", token)
+            .put("counter", Long.toString(counter))
+            .toString();
+        JSONObject made = new JSONObject(postJson(API + "/v1/installs", body));
+        String install = made.optString("install", "").trim();
+        if (install.isEmpty()) throw new IOException("Empty install token");
+        return install;
+    }
+
+    private String postJson(String endpoint, String payload) throws IOException {
+        byte[] data = payload.getBytes(StandardCharsets.UTF_8);
         URL url = new URL(endpoint);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-        connection.setConnectTimeout(8_000);
-        connection.setReadTimeout(8_000);
+        connection.setRequestMethod("POST");
+        connection.setConnectTimeout(10_000);
+        connection.setReadTimeout(20_000);
         connection.setInstanceFollowRedirects(false);
+        connection.setDoOutput(true);
         connection.setRequestProperty("Accept", "application/json");
+        connection.setRequestProperty("Content-Type", "application/json");
         connection.setRequestProperty("User-Agent", "Lyssna-Android/0.1");
-        if (includeKey && apiKey != null) {
-            connection.setRequestProperty("Lyssna-Key", apiKey);
-        }
+        connection.setRequestProperty("Lyssna-Key", apiKey);
         try {
-            int status = connection.getResponseCode();
-            if (status == HttpURLConnection.HTTP_NOT_FOUND) return Optional.empty();
-            if (status != HttpURLConnection.HTTP_OK) {
-                throw new IOException("Lyrics catalogue returned HTTP " + status);
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(data);
             }
-            if (connection.getContentLengthLong() > MAX_BYTES) {
-                throw new IOException("Lyrics response is too large");
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("Install registration returned HTTP " + status);
             }
             try (InputStream input = connection.getInputStream()) {
-                return Optional.of(read(input));
+                return read(input);
             }
         } finally {
             connection.disconnect();
         }
+    }
+
+    private static long solveChallenge(String challenge, int difficulty) throws IOException {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] prefix = (challenge + ":").getBytes(StandardCharsets.UTF_8);
+            for (long counter = 0; ; counter++) {
+                digest.reset();
+                digest.update(prefix);
+                digest.update(Long.toString(counter).getBytes(StandardCharsets.UTF_8));
+                if (leadingZeroBits(digest.digest()) >= difficulty) return counter;
+            }
+        } catch (NoSuchAlgorithmException error) {
+            throw new IOException("SHA-256 is unavailable", error);
+        }
+    }
+
+    private static int leadingZeroBits(byte[] hash) {
+        int bits = 0;
+        for (byte b : hash) {
+            if (b == 0) {
+                bits += 8;
+            } else {
+                return bits + (Integer.numberOfLeadingZeros(b & 0xff) - 24);
+            }
+        }
+        return bits;
     }
 
     private static String primaryArtist(String artist) {

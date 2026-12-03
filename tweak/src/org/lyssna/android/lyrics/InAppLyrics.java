@@ -3,6 +3,7 @@ package org.lyssna.android.lyrics;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.SharedPreferences;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
@@ -374,7 +375,16 @@ public final class InAppLyrics {
 
         private void load(String id) {
             try {
-                var client = new LyssnaLyricsClient(LyssnaConfig.API_KEY);
+                SharedPreferences prefs = getContext().getApplicationContext()
+                    .getSharedPreferences("lyssna_lyrics", Context.MODE_PRIVATE);
+                var client = new LyssnaLyricsClient(LyssnaConfig.API_KEY, new LyssnaLyricsClient.InstallStore() {
+                    @Override public String read() {
+                        return prefs.getString("install", null);
+                    }
+                    @Override public void write(String value) {
+                        prefs.edit().putString("install", value).apply();
+                    }
+                });
                 Optional<String> lyrics = client.loadSpotifyDocument(id);
                 if (lyrics.isEmpty()) {
                     Playing current = transport;
@@ -383,8 +393,9 @@ public final class InAppLyrics {
                         lyrics = client.loadAppleTrackDocument(current.title(), current.artist(), current.duration());
                     }
                 }
-                CATALOGUE.put(id, lyrics);
-                main.post(() -> showResult(id, lyrics, "missing"));
+                Optional<String> result = lyrics;
+                CATALOGUE.put(id, result);
+                main.post(() -> showResult(id, result, "missing"));
             } catch (IOException error) {
                 android.util.Log.w("LyssnaLyrics", "The Lyssna catalogue could not be read", error);
                 main.post(() -> showResult(id, Optional.empty(), "error"));

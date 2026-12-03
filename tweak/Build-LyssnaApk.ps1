@@ -76,13 +76,13 @@ try {
     }
     $escapedKey = if ($lyssnaKey) { $lyssnaKey.Replace('\', '\\').Replace('"', '\"') } else { '' }
     $configSource = Join-Path $staging 'LyssnaConfig.java'
-    Set-Content -LiteralPath $configSource -Encoding UTF8 -Value @"
+    [IO.File]::WriteAllText($configSource, @"
 package org.lyssna.android.lyrics;
 
 final class LyssnaConfig {
     static final String API_KEY = "$escapedKey";
 }
-"@
+"@, [Text.UTF8Encoding]::new($false))
     $sources = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src\org\lyssna\android\lyrics') -Filter '*.java'
     Invoke-BuildTool javac (@('--release', '17', '-cp', "$androidJar;$lyricsJar", '-d', $classes, $resourceSource, $configSource) + $sources.FullName)
     $addonJar = Join-Path $staging 'addon.jar'
