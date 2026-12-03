@@ -32,7 +32,7 @@ body {
   grid-template-rows: auto minmax(0, 1fr) auto;
   align-items: stretch;
   gap: 0;
-  padding: clamp(16px, 2.8vh, 30px) clamp(16px, 5vw, 64px) 14px;
+  padding: max(env(safe-area-inset-top, 0px), 34px) clamp(16px, 5vw, 64px) max(env(safe-area-inset-bottom, 0px), 16px);
 }
 
 .android-lyrics.immersive .lyrics-page.no-artwork .lyrics-details {
@@ -133,13 +133,23 @@ body {
 .android-lyrics .lyric-scroll {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
+  /* mask-image on a scroll container disables Chromium compositor scrolling in Android WebView. */
+  mask-image: none;
+  -webkit-mask-image: none;
 }
 
 .android-lyrics .lyrics-display .lyric-line {
   text-align: left;
   transform-origin: left center;
   touch-action: pan-y;
+  contain: layout style;
   /* Per-line Gaussian blur exhausts Android WebView tile memory and stutters scrolling. */
+  filter: none;
+}
+
+.android-lyrics .lyric-syllable,
+.android-lyrics .lyric-letter {
+  /* Per-word/letter drop-shadow filters force hundreds of offscreen Skia passes per scroll frame. */
   filter: none;
 }
 
@@ -155,7 +165,7 @@ body {
 
 .android-lyrics .android-close-lyrics {
   position: absolute;
-  inset-block-start: 14px;
+  inset-block-start: max(env(safe-area-inset-top, 0px), 32px);
   inset-inline-start: 16px;
   z-index: 4;
 }

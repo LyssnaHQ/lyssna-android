@@ -56,6 +56,7 @@ declare global {
 const fullscreen = new URLSearchParams(location.search).get("mode") === "fullscreen";
 const settings = {
   ...emptyState.settings,
+  lyric_size: 20,
   canvas_lyrics: false,
   animated_covers: false,
   experimental_word_sync: true,
