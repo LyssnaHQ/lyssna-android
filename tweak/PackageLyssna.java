@@ -8,6 +8,7 @@ import org.jf.dexlib2.Opcodes;
 import org.jf.dexlib2.builder.MutableMethodImplementation;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction10x;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction11n;
+import org.jf.dexlib2.builder.instruction.BuilderInstruction11x;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction3rc;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction35c;
 import org.jf.dexlib2.dexbacked.DexBackedDexFile;
@@ -46,7 +47,9 @@ final class PackageLyssna {
     private static final String SET_VIDEO_SURFACE = "Lp/d6b;->d(Lcom/spotify/betamax/player/VideoSurfaceView;)V";
     private static final String EMBEDDED_PAGE = "Lp/l0f0;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String EMBEDDED_PAGE_ROUTE = "Lp/uph0;";
-    private static final String ELEMENT_RENDERER ="Lp/ecy;->c(Lp/sra;Ljava/lang/Object;Lp/tzo0;Lp/nhf1;Lp/lvk;II)V";
+    private static final String NPV_LYRICS_STATE = "Lp/pc40;->apply(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String LYRICS_ABSENT = "Lp/jkh0;->a:Lp/jkh0;";
+    private static final String ELEMENT_RENDERER = "Lp/ecy;->c(Lp/sra;Ljava/lang/Object;Lp/tzo0;Lp/nhf1;Lp/lvk;II)V";
     private static final String PLAYER_STATE = "Lcom/spotify/player/model/PlayerState;";
     private static final String LYRICS_STATE_MAPPER = "Lp/kq0;";
     private static final String NOW_PLAYING_LYRICS = "Lp/s6g0;";
@@ -86,7 +89,8 @@ final class PackageLyssna {
             int canvas = patchDex(apk, "classes6.dex", patched);
             int embeddedPage = patchDex(apk, "classes8.dex", patched);
             int fullscreen = patchDex(apk, "classes9.dex", patched);
-            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedPage != 1 || fullscreen != 2
+            int npvState = patchDex(apk, "classes10.dex", patched);
+            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedPage != 1 || fullscreen != 2 || npvState != 1
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -215,7 +219,25 @@ final class PackageLyssna {
                 boolean npvTeaser = method.toString().equals(NPV_TEASER);
                 boolean canvasBind = method.toString().equals(CANVAS_BIND);
                 boolean embeddedPage = method.toString().equals(EMBEDDED_PAGE);
+                boolean npvLyricsState = method.toString().equals(NPV_LYRICS_STATE);
+                boolean afterThrowable = false;
+                int failure = 0;
                 for (var instruction : original) {
+                    if (npvLyricsState && afterThrowable && instruction.getOpcode() == Opcode.SGET_OBJECT
+                        && ((ReferenceInstruction) instruction).getReference().toString().equals(LYRICS_ABSENT)) {
+                        // Keep the NPV lyrics card mounted when the host lookup fails so Lyssna can fill it.
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        int target = ((OneRegisterInstruction) instruction).getRegisterA();
+                        // A parameterless proto breaks dexlib2's proto ordering, so pass the failure along.
+                        edit.replaceInstruction(index, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE, failure, 1,
+                            new ImmutableMethodReference(ADDON, "missingLyrics", List.of("Ljava/lang/Object;"), "Ljava/lang/Object;")));
+                        edit.addInstruction(index + 1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, target));
+                        hooks++;
+                        index++;
+                    }
+                    afterThrowable = npvLyricsState && instruction.getOpcode() == Opcode.CHECK_CAST
+                        && ((ReferenceInstruction) instruction).getReference().toString().equals("Ljava/lang/Throwable;");
+                    if (afterThrowable) failure = ((OneRegisterInstruction) instruction).getRegisterA();
                     if (usesMediaSessionConstructor(instruction)) {
                         if (edit == null) edit = new MutableMethodImplementation(implementation);
                         int receiver = instruction instanceof RegisterRangeInstruction range

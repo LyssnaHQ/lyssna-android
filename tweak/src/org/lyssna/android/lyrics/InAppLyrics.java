@@ -75,6 +75,10 @@ public final class InAppLyrics {
         }
     }
 
+    public static Object missingLyrics(Object failure) {
+        return MissingLyrics.STATE;
+    }
+
     public static void mountFullscreen(Activity activity) {
         activity.setContentView(new LyricsPane(activity, false, recentPlayback(), activity::finish));
     }
@@ -141,6 +145,27 @@ public final class InAppLyrics {
         Field field = owner.getDeclaredField(name);
         field.setAccessible(true);
         return field;
+    }
+
+    private static final class MissingLyrics {
+        private static final Object STATE = create();
+
+        private static Object create() {
+            try {
+                Object fallback = field(Class.forName("p.nkh0"), "k").get(null);
+                Object empty = field(fallback.getClass(), "a").get(fallback);
+                var loaded = Class.forName("p.kkh0").getDeclaredConstructor(Class.forName("p.nyh"));
+                loaded.setAccessible(true);
+                return loaded.newInstance(empty);
+            } catch (ReflectiveOperationException error) {
+                android.util.Log.w("LyssnaLyrics", "Could not keep the NPV lyrics card", error);
+                try {
+                    return field(Class.forName("p.jkh0"), "a").get(null);
+                } catch (ReflectiveOperationException ignored) {
+                    throw new IllegalStateException("The host lyrics state is unavailable", error);
+                }
+            }
+        }
     }
 
     private record RecentPlayback(Playing state, long observedAt) {}
