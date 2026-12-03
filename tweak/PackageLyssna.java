@@ -6,12 +6,15 @@ import com.reandroid.arsc.value.ValueType;
 import org.jf.dexlib2.Opcode;
 import org.jf.dexlib2.Opcodes;
 import org.jf.dexlib2.builder.MutableMethodImplementation;
-import org.jf.dexlib2.builder.instruction.BuilderInstruction22x;
+import org.jf.dexlib2.builder.instruction.BuilderInstruction10x;
+import org.jf.dexlib2.builder.instruction.BuilderInstruction11n;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction3rc;
+import org.jf.dexlib2.builder.instruction.BuilderInstruction35c;
 import org.jf.dexlib2.dexbacked.DexBackedDexFile;
 import org.jf.dexlib2.iface.ClassDef;
 import org.jf.dexlib2.iface.Method;
 import org.jf.dexlib2.iface.instruction.FiveRegisterInstruction;
+import org.jf.dexlib2.iface.instruction.OneRegisterInstruction;
 import org.jf.dexlib2.iface.instruction.ReferenceInstruction;
 import org.jf.dexlib2.iface.instruction.RegisterRangeInstruction;
 import org.jf.dexlib2.iface.reference.MethodReference;
@@ -34,8 +37,13 @@ final class PackageLyssna {
     private static final int HOST_VERSION_CODE = 148916405;
     private static final String MEDIA_SESSION = "Landroid/media/session/MediaSession;";
     private static final String NPV_CARD = "Lp/kdt1;->a(Lp/tkh0;Lp/j8y;Lp/j8y;Lp/j8y;Lp/j8y;Lp/j8y;Lp/tzo0;Lp/j8y;Lp/bn50;Lp/lvk;I)V";
-    private static final String FULLSCREEN_LYRICS = "Lp/yph0;->invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
-    private static final String FULLSCREEN_PAGE = "Lp/pet1;->b(Lp/lrh0;Lp/bn50;Lp/tui;Lp/tzo0;Lp/pn50;Lp/bn50;Lp/lvk;I)V";
+    private static final String NPV_CARD_HEADER = "Lp/idt1;->b(Lp/j8y;Lp/j8y;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ZZZZLjava/lang/String;Lp/tzo0;Lp/j8y;Lp/lvk;II)V";
+    private static final String FULLSCREEN_ACTIVITY = "com.spotify.lyrics.fullscreenview.page.LyricsFullscreenPageActivity";
+    private static final String FULLSCREEN_CREATE = "L" + FULLSCREEN_ACTIVITY.replace('.', '/') + ";->onCreate(Landroid/os/Bundle;)V";
+    private static final String SET_COMPOSE_CONTENT = "Lp/ssi;->a(Lp/rsi;Lp/tui;)V";
+    private static final String NPV_TEASER = "Lp/vch0;->a1(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String CANVAS_BIND = "Lp/x3e;->N(Lcom/spotify/player/model/ContextTrack;)V";
+    private static final String SET_VIDEO_SURFACE = "Lp/d6b;->d(Lcom/spotify/betamax/player/VideoSurfaceView;)V";
     private static final String ELEMENT_RENDERER = "Lp/ecy;->c(Lp/sra;Ljava/lang/Object;Lp/tzo0;Lp/nhf1;Lp/lvk;II)V";
     private static final String PLAYER_STATE = "Lcom/spotify/player/model/PlayerState;";
     private static final String LYRICS_STATE_MAPPER = "Lp/kq0;";
@@ -73,8 +81,9 @@ final class PackageLyssna {
             var patched = new DexPool(Opcodes.forApi(30));
             int playback = patchDex(apk, "classes.dex", patched) + patchDex(apk, "classes3.dex", patched);
             int mapperAndCard = patchDex(apk, "classes4.dex", patched);
+            int canvas = patchDex(apk, "classes6.dex", patched);
             int fullscreen = patchDex(apk, "classes9.dex", patched);
-            if (playback != 5 || mapperAndCard != 3 || fullscreen != 1 || apk.getInputSource("classes15.dex") != null
+            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || fullscreen != 2 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
             }
@@ -112,6 +121,14 @@ final class PackageLyssna {
             while (components.hasNext()) {
                 var component = (ResXmlElement) components.next();
                 if (isLauncher(component)) applyBrand(component, mark.getResourceId());
+                var name = component.searchAttributeByResourceId(0x01010003);
+                if (name != null && FULLSCREEN_ACTIVITY.equals(name.getValueAsString())) {
+                    var configuration = component.getOrCreateAndroidAttribute("configChanges", 0x0101001f);
+                    // Keep the responsive lyrics view through orientation and window size changes.
+                    int flags = configuration.getData() | 0x0d80;
+                    configuration.setValueType(ValueType.HEX);
+                    configuration.setData(flags);
+                }
             }
         }
         manifest.refreshFull();
@@ -185,20 +202,14 @@ final class PackageLyssna {
                 var original = implementation.getInstructions();
                 MutableMethodImplementation edit = null;
                 int index = 0;
-                if (method.toString().equals(FULLSCREEN_PAGE)) {
-                    edit = new MutableMethodImplementation(implementation);
-                    int parameters = implementation.getRegisterCount() - 8;
-                    edit.addInstruction(index++, new BuilderInstruction22x(Opcode.MOVE_OBJECT_FROM16, 0, parameters));
-                    edit.addInstruction(index++, new BuilderInstruction22x(Opcode.MOVE_OBJECT_FROM16, 1, parameters + 6));
-                    var observer = new ImmutableMethodReference(ADDON, "bindFullscreenPage",
-                        List.of("Ljava/lang/Object;", "Ljava/lang/Object;"), "V");
-                    edit.addInstruction(index++, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE, 0, 2, observer));
-                    hooks++;
-                }
                 boolean readingLyricsState = false;
                 boolean renderingLyrics = false;
+                boolean checkingHostLyrics = false;
                 boolean npvCard = method.toString().equals(NPV_CARD);
-                boolean fullscreenLyrics = method.toString().equals(FULLSCREEN_LYRICS);
+                boolean npvCardHeader = method.toString().equals(NPV_CARD_HEADER);
+                boolean fullscreenActivity = method.toString().equals(FULLSCREEN_CREATE);
+                boolean npvTeaser = method.toString().equals(NPV_TEASER);
+                boolean canvasBind = method.toString().equals(CANVAS_BIND);
                 for (var instruction : original) {
                     if (usesMediaSessionConstructor(instruction)) {
                         if (edit == null) edit = new MutableMethodImplementation(implementation);
@@ -224,25 +235,63 @@ final class PackageLyssna {
                             index++;
                         }
                     }
-                    if ((npvCard || fullscreenLyrics) && instruction instanceof ReferenceInstruction ref) {
-                        if (npvCard && instruction.getOpcode() == Opcode.CHECK_CAST && ref.getReference().toString().equals("Lp/yxh0;")) {
-                            renderingLyrics = true;
+                    if (checkingHostLyrics && instruction.getOpcode() == Opcode.MOVE_RESULT) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        int register = ((OneRegisterInstruction) instruction).getRegisterA();
+                        edit.replaceInstruction(index, new BuilderInstruction11n(Opcode.CONST_4, register, 0));
+                        checkingHostLyrics = false;
+                        hooks++;
+                    }
+                    if (npvCard && instruction instanceof ReferenceInstruction ref) {
+                        String target = ref.getReference().toString();
+                        if (target.equals("Ljava/util/List;->isEmpty()Z") || target.equals("Ljava/util/Collection;->isEmpty()Z")) {
+                            checkingHostLyrics = true;
                         }
-                        if (fullscreenLyrics && instruction.getOpcode() == Opcode.CONST_STRING
-                            && ref.getReference().toString().equals("fullscreenLyricsTextElement")) {
-                            renderingLyrics = true;
-                        }
-                        if (renderingLyrics && ref.getReference().toString().equals(ELEMENT_RENDERER)
-                            && instruction instanceof RegisterRangeInstruction range) {
-                            if (edit == null) edit = new MutableMethodImplementation(implementation);
-                            var renderer = new ImmutableMethodReference(ADDON, npvCard ? "renderCard" : "renderFullscreen", List.of(
+                        if (instruction.getOpcode() == Opcode.CHECK_CAST && target.equals("Lp/yxh0;")) renderingLyrics = true;
+                    }
+                    if (fullscreenActivity && instruction instanceof ReferenceInstruction ref
+                        && ref.getReference().toString().equals(SET_COMPOSE_CONTENT)) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        int receiver = ((FiveRegisterInstruction) instruction).getRegisterC();
+                        edit.replaceInstruction(index, call("mountFullscreen", "Landroid/app/Activity;", receiver));
+                        hooks++;
+                    }
+                    if (canvasBind && instruction instanceof ReferenceInstruction ref
+                        && ref.getReference().toString().equals(SET_VIDEO_SURFACE)
+                        && instruction instanceof FiveRegisterInstruction call) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        var methodRef = new ImmutableMethodReference("Lorg/lyssna/android/lyrics/CanvasExpansion;",
+                            "bind", List.of("Landroid/view/View;", "Ljava/lang/Object;"), "V");
+                        // The Canvas holder lives in v0 and owns the media URI for the bound view.
+                        edit.addInstruction(index + 1, new BuilderInstruction35c(
+                            Opcode.INVOKE_STATIC, 2, call.getRegisterD(), 0, 0, 0, 0, methodRef));
+                        hooks++;
+                        index++;
+                    }
+                    if (npvTeaser && instruction instanceof ReferenceInstruction ref
+                        && instruction.getOpcode() == Opcode.CONST_STRING && ref.getReference().toString().equals("lyrics_line")) {
+                        renderingLyrics = true;
+                    }
+                    if (npvCardHeader && instruction instanceof ReferenceInstruction ref
+                        && (ref.getReference().toString().equals("Lp/ur70;-><init>(Lkotlin/jvm/functions/Function0;)V")
+                            || ref.getReference().toString().equals("Lp/vr70;->a:Lp/vr70;"))) {
+                        // Sharing and translation in the host card work on the host's lyrics.
+                        renderingLyrics = true;
+                    }
+                    if (renderingLyrics && instruction instanceof ReferenceInstruction ref
+                        && ref.getReference().toString().equals(ELEMENT_RENDERER) && instruction instanceof RegisterRangeInstruction range) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        if (npvCard) {
+                            var renderer = new ImmutableMethodReference(ADDON, "renderCard", List.of(
                                 "Ljava/lang/Object;", "Ljava/lang/Object;", "Ljava/lang/Object;",
                                 "Ljava/lang/Object;", "Ljava/lang/Object;", "I", "I"), "V");
                             edit.replaceInstruction(index, new BuilderInstruction3rc(
                                 Opcode.INVOKE_STATIC_RANGE, range.getStartRegister(), range.getRegisterCount(), renderer));
-                            renderingLyrics = false;
-                            hooks++;
+                        } else {
+                            edit.replaceInstruction(index, new BuilderInstruction10x(Opcode.NOP));
                         }
+                        renderingLyrics = false;
+                        hooks++;
                     }
                     index++;
                 }

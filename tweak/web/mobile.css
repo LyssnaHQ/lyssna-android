@@ -51,6 +51,22 @@ body {
   grid-area: 2 / 1;
 }
 
+.android-lyrics.immersive :is(.lyrics-page, .lyrics-body) > .lyrics-message {
+  display: none;
+}
+
+.android-lyrics-status {
+  margin: auto;
+  padding: 16px;
+  color: #ffffffa6;
+  text-align: center;
+}
+
+.android-lyrics.immersive .android-lyrics-status {
+  grid-area: 2 / 1;
+  z-index: 1;
+}
+
 .android-lyrics.immersive .lyric-pinned-footer {
   padding-block-end: 4px;
 }

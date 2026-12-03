@@ -14,7 +14,7 @@ The build imports the desktop lyrics renderer from [lyssna-app](https://github.c
 
 The script writes `build/tweak/Lyssna-9.2.4.2659-debug.apk`. It uses the Android debug signing key and keeps Spotify's package ID. Installing it over the Play Store build requires replacing the official app, which clears that app's local data. [Android app updates](https://developer.android.com/google/play/app-updates)
 
-The lyrics card in Now Playing and the expanded lyrics screen use Lyssna's synced lyrics and contributor credits when the catalogue has a match. Spotify's lyrics are the fallback.
+The lyrics card in Now Playing and the expanded lyrics screen use Lyssna's synced lyrics and contributor credits. When the catalogue has no match, the lyrics view says so. Tap a Canvas video in Now Playing to open it in a larger view when the track exposes a video URL.
 
 ## Build the lyrics module
 

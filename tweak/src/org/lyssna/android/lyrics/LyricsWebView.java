@@ -18,7 +18,6 @@ import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 
 /** Hosts the packaged Lyssna desktop renderer at a local-only origin. */
 final class LyricsWebView extends WebView {
@@ -29,8 +28,7 @@ final class LyricsWebView extends WebView {
     private JSONObject song;
     private String transport = "{}";
 
-    LyricsWebView(Context context, boolean fullscreen, BiConsumer<String, Long> player, Runnable close,
-                  Consumer<Boolean> showFullscreen) {
+    LyricsWebView(Context context, boolean fullscreen, BiConsumer<String, Long> player, Runnable close) {
         super(context);
         setBackgroundColor(Color.TRANSPARENT);
         setVerticalScrollBarEnabled(false);
@@ -68,7 +66,7 @@ final class LyricsWebView extends WebView {
                 return emptyResponse();
             }
         });
-        addJavascriptInterface(new Native(player, close, showFullscreen), "LyssnaAndroid");
+        addJavascriptInterface(new Native(player, close), "LyssnaAndroid");
         loadUrl("https://" + DOMAIN + PREFIX + "index.html?mode=" + (fullscreen ? "fullscreen" : "npv"));
     }
 
@@ -95,12 +93,10 @@ final class LyricsWebView extends WebView {
     public final class Native {
         private final BiConsumer<String, Long> player;
         private final Runnable close;
-        private final Consumer<Boolean> showFullscreen;
 
-        Native(BiConsumer<String, Long> player, Runnable close, Consumer<Boolean> showFullscreen) {
+        Native(BiConsumer<String, Long> player, Runnable close) {
             this.player = player;
             this.close = close;
-            this.showFullscreen = showFullscreen;
         }
 
         @JavascriptInterface public void ready() {
@@ -109,10 +105,6 @@ final class LyricsWebView extends WebView {
                 if (song != null) send("lyssnaSong", song.toString());
                 if (!"{}".equals(transport)) send("lyssnaTransport", transport);
             });
-        }
-
-        @JavascriptInterface public void showFullscreen(boolean visible) {
-            main.post(() -> showFullscreen.accept(visible));
         }
 
         @JavascriptInterface public void player(String command, long value) {

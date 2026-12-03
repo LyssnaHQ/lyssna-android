@@ -43,7 +43,7 @@ await build({
         }
       },
       transform(source, id) {
-        if (id.endsWith("/frontend/components.tsx") && source.includes("function TimedLyricsPreview(")) {
+        if (id.endsWith("/frontend/components.tsx") && /^function TimedLyricsPreview\(/m.test(source)) {
           return source + "\nexport { TimedLyricsPreview };";
         }
       },

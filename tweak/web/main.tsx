@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ChevronDown } from "lucide-react";
 import { LyricsPage, TimedLyricsPreview } from "@desktop/components";
@@ -19,7 +19,7 @@ type Catalogue = {
   ttml?: string;
   offset_ms?: number;
   instrumental?: boolean;
-  song?: { id?: string; title?: string; artists?: string[]; album?: string; cover_url?: string; instrumental?: boolean };
+  song?: { id?: string; title?: string; artists?: string[]; album?: string; duration_ms?: number; instrumental?: boolean };
   contributors?: LyssnaCredit[];
 };
 
@@ -31,13 +31,12 @@ type Song = {
   artwork?: string;
   duration?: number;
   catalogue?: Catalogue;
-  fallback?: { text: string; start_ms: number }[];
+  status?: "loading" | "ready" | "missing" | "error";
 };
 
 type Transport = { position: number; playing: boolean; duration: number };
 type AndroidHost = {
   ready(): void;
-  showFullscreen(visible: boolean): void;
   player(command: string, value: number): void;
   close(): void;
   openLink(url: string): void;
@@ -59,6 +58,7 @@ const settings = {
   lyrics_hide_artwork: true,
   lyrics_background: "color" as const,
   lyrics_up_next: false,
+  lyrics_skeleton: false,
   lyrics_pinned_footer: "no_writers" as const,
   fullscreen_always_show: "both" as const,
   lyrics_snowfall: false,
@@ -98,26 +98,10 @@ function lyricsFor(song: Song): Lyrics | undefined {
         songwriters: writers,
       };
     } catch {
-      // A malformed catalogue document can still leave Spotify's data available.
+      return undefined;
     }
   }
-
-  if (!song.fallback?.length) return undefined;
-  const lines = song.fallback;
-  return {
-    source: "spotify",
-    synced: lines.some((line) => line.start_ms > 0),
-    instrumental: false,
-    lines: lines.map((line, index) => ({
-      ...line,
-      end_ms: Math.max(line.start_ms + 1, lines[index + 1]?.start_ms ?? song.duration ?? 0),
-      translation: "",
-      romanization: "",
-      words: [],
-      background: false,
-      opposite: false,
-    })),
-  };
+  return undefined;
 }
 
 function trackFor(song: Song, duration: number): Track | undefined {
@@ -131,7 +115,7 @@ function trackFor(song: Song, duration: number): Track | undefined {
     uri: "spotify:track:" + song.id,
     name,
     artists,
-    duration_ms: song.duration || duration,
+    duration_ms: song.duration || duration || data?.duration_ms || 0,
     is_local: false,
     album: { name: data?.album || song.album || "", images },
   };
@@ -161,11 +145,10 @@ function AndroidLyrics() {
       delete window.lyssnaTransport;
     };
   }, []);
-  const showingLyssna = lyrics?.source === "lyssna";
-  useLayoutEffect(() => {
-    if (fullscreen) window.LyssnaAndroid?.showFullscreen(showingLyssna);
-  }, [showingLyssna]);
-
+  const status = song.status === "error" ? "Couldn’t load Lyssna lyrics"
+    : song.status === "missing" || song.status === "ready" ? "No Lyssna lyrics for this track"
+    : "Loading Lyssna lyrics…";
+  const placeholder = <div className="android-lyrics-status" role="status">{status}</div>;
   const track = trackFor(song, clock.duration);
   const state: AppState = {
     ...emptyState,
@@ -194,6 +177,7 @@ function AndroidLyrics() {
         onSave={() => {}}
         immersive
       >
+        {!lyrics && placeholder}
         <button
           className="lyric-card-control android-close-lyrics"
           type="button"
@@ -207,7 +191,7 @@ function AndroidLyrics() {
   } else {
     content = (
       <article className="now-card lyric-preview">
-        {lyrics ? <TimedLyricsPreview state={state} onPlayer={player} /> : <div className="lyrics-message">Loading lyrics…</div>}
+        {lyrics ? <TimedLyricsPreview state={state} onPlayer={player} /> : placeholder}
       </article>
     );
   }
