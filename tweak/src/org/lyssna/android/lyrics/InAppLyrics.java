@@ -374,7 +374,15 @@ public final class InAppLyrics {
 
         private void load(String id) {
             try {
-                Optional<String> lyrics = new LyssnaLyricsClient().loadSpotifyDocument(id);
+                var client = new LyssnaLyricsClient(LyssnaConfig.API_KEY);
+                Optional<String> lyrics = client.loadSpotifyDocument(id);
+                if (lyrics.isEmpty()) {
+                    Playing current = transport;
+                    if (current == null || !id.equals(current.id())) current = playback(id);
+                    if (current != null) {
+                        lyrics = client.loadAppleTrackDocument(current.title(), current.artist(), current.duration());
+                    }
+                }
                 CATALOGUE.put(id, lyrics);
                 main.post(() -> showResult(id, lyrics, "missing"));
             } catch (IOException error) {

@@ -16,11 +16,13 @@ import "@desktop/fullscreen-lyrics.css";
 import "./mobile.css";
 
 type Catalogue = {
+  source?: string;
   ttml?: string;
   offset_ms?: number;
   instrumental?: boolean;
   song?: { id?: string; title?: string; artists?: string[]; album?: string; duration_ms?: number; instrumental?: boolean };
   contributors?: LyssnaCredit[];
+  credit?: { text: string; url: string };
 };
 
 type Song = {
@@ -92,7 +94,8 @@ function lyricsFor(song: Song): Lyrics | undefined {
         lines: ((parsed?.lines ?? []) as Line[]).map(timingShift(doc.offset_ms ?? 0)),
         synced: !!parsed?.synced,
         instrumental,
-        source: "lyssna",
+        source: doc.source || "lyssna",
+        source_credit: doc.credit,
         song_id: doc.song?.id,
         credits: doc.contributors,
         songwriters: writers,
