@@ -36,6 +36,8 @@ import java.util.regex.Pattern;
 /** Packages Lyssna into the supported Android host build. */
 final class PackageLyssna {
     private static final int HOST_VERSION_CODE = 148916405;
+    private static final String HOST_PACKAGE = "com.spotify.music";
+    private static final String LYSSNA_PACKAGE = "org.lyssna.android";
     private static final String MEDIA_SESSION = "Landroid/media/session/MediaSession;";
     private static final String NPV_CARD = "Lp/kdt1;->a(Lp/tkh0;Lp/j8y;Lp/j8y;Lp/j8y;Lp/j8y;Lp/j8y;Lp/tzo0;Lp/j8y;Lp/bn50;Lp/lvk;I)V";
     private static final String NPV_CARD_HEADER = "Lp/idt1;->b(Lp/j8y;Lp/j8y;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ZZZZLjava/lang/String;Lp/tzo0;Lp/j8y;Lp/lvk;II)V";
@@ -125,9 +127,13 @@ final class PackageLyssna {
         mark.setValueAsString(ICON);
         var label = appPackage.getOrCreate("", "string", "lyssna_instrumental");
         label.setValueAsString("Instrumental");
+        renameStringResource(table, 0x7f1223c6, LYSSNA_PACKAGE + ".partnerai");
+        renameStringResource(table, 0x7f121b3e, LYSSNA_PACKAGE + ".mediaapi");
         table.refreshFull();
 
+        manifest.setPackageName(LYSSNA_PACKAGE);
         manifest.setMinSdkVersion(30);
+        renamePermissionsAndAuthorities(manifest.getManifestElement());
         var application = manifest.getApplicationElement();
         applyBrand(application, mark.getResourceId());
         for (var elementName : List.of("activity", "activity-alias")) {
@@ -150,6 +156,41 @@ final class PackageLyssna {
         addFile(apk, ICON, Files.readAllBytes(icon));
         addFile(apk, "assets/lyssna_icon_license.txt", Files.readAllBytes(license));
         return label.getResourceId();
+    }
+
+    private static void renameStringResource(com.reandroid.arsc.chunk.TableBlock table, int resourceId, String value) {
+        var entry = table.getResource(resourceId);
+        if (entry != null) {
+            for (var item : entry) {
+                if (item != null && item.getResValue() != null) {
+                    item.setValueAsString(value);
+                }
+            }
+        }
+    }
+
+    private static void renamePermissionsAndAuthorities(ResXmlElement element) {
+        // Rewrite package-scoped permissions and ContentProvider authorities so Lyssna can install alongside Spotify.
+        var attrs = element.getAttributes();
+        while (attrs.hasNext()) {
+            var attr = attrs.next();
+            if (attr.getValueType() != ValueType.STRING) continue;
+            String value = attr.getValueAsString();
+            if (value == null) continue;
+            int id = attr.getNameId();
+            if ((id == 0x01010003 || id == 0x01010006 || id == 0x01010018)
+                && value.startsWith(HOST_PACKAGE + ".")) {
+                String tag = element.getName();
+                if (id == 0x01010018 || id == 0x01010006
+                    || "permission".equals(tag) || "uses-permission".equals(tag)) {
+                    attr.setValueAsString(LYSSNA_PACKAGE + value.substring(HOST_PACKAGE.length()));
+                }
+            }
+        }
+        var children = element.getElements();
+        while (children.hasNext()) {
+            renamePermissionsAndAuthorities((ResXmlElement) children.next());
+        }
     }
 
     private static boolean isLauncher(ResXmlElement component) {
