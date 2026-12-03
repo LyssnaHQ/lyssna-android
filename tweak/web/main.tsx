@@ -136,7 +136,10 @@ function longestWord(lyrics?: Lyrics): string {
   if (!lyrics) return "";
   let best = "";
   for (const line of lyrics.lines) {
-    for (const part of line.text.split(/\s+/)) {
+    // Only measure unbroken Latin/numeric runs; CJK wraps cleanly between characters.
+    const matches = line.text.match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9'’]+/g);
+    if (!matches) continue;
+    for (const part of matches) {
       if (part.length > best.length) best = part;
     }
   }
@@ -156,24 +159,26 @@ function AndroidLyrics() {
   const [lyrics, setLyrics] = useState<Lyrics>();
   const [clock, setClock] = useState({ position: 0, duration: 0, playing: false, at: Date.now(), revision: 0 });
   const containerRef = useRef<HTMLElement>(null);
-  const [fitScale, setFitScale] = useState(1);
+  const [fitPx, setFitPx] = useState<number>();
   const widestWord = useMemo(() => longestWord(lyrics), [lyrics]);
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || !widestWord) {
-      setFitScale(1);
+      setFitPx(undefined);
       return;
     }
-    const basePx = fullscreen ? Math.round(settings.lyric_size * 1.6) : 24;
     const update = () => {
       const scroll = el.querySelector<HTMLElement>(".lyric-scroll");
       const width = scroll ? scroll.clientWidth : el.clientWidth;
-      // Reserve room for horizontal padding and active-line scale (1.03x).
-      const available = Math.max(0, width - (fullscreen ? 40 : 24));
+      const basePx = fullscreen
+        ? Math.round(settings.lyric_size * 1.6)
+        : Math.max(26, Math.min(34, width * 0.085));
+      // Reserve room for horizontal padding and active-line scale.
+      const available = Math.max(0, width - (fullscreen ? 40 : 20));
       if (!available) return;
-      const measured = measureWordWidth(widestWord, basePx) * 1.06;
-      const next = measured > available ? Math.max(0.45, available / measured) : 1;
-      setFitScale((prev) => (Math.abs(prev - next) > 0.01 ? next : prev));
+      const measured = measureWordWidth(widestWord, basePx) * 1.04;
+      const next = measured > available ? Math.max(16, Math.floor((basePx * available) / measured)) : undefined;
+      setFitPx((prev) => (prev !== next ? next : prev));
     };
     update();
     const observer = new ResizeObserver(update);
@@ -211,8 +216,8 @@ function AndroidLyrics() {
   const placeholder = <div className="android-lyrics-status" role="status">{status}</div>;
   const track = trackFor(song, clock.duration);
   const effectiveSettings = useMemo(
-    () => ({ ...settings, lyric_size: Math.max(16, Math.floor(settings.lyric_size * fitScale)) }),
-    [fitScale],
+    () => (fullscreen && fitPx ? { ...settings, lyric_size: Math.max(12, Math.floor(fitPx / 1.6)) } : settings),
+    [fitPx],
   );
   const state: AppState = {
     ...emptyState,
@@ -261,8 +266,8 @@ function AndroidLyrics() {
       </article>
     );
   }
-  const style = !fullscreen && fitScale < 1
-    ? ({ "--android-npv-lyric-size": `${Math.max(14, Math.floor(24 * fitScale))}px` } as CSSProperties)
+  const style = !fullscreen && fitPx
+    ? ({ "--android-npv-lyric-size": `${fitPx}px` } as CSSProperties)
     : undefined;
   return <main ref={containerRef} style={style} className={fullscreen ? "android-lyrics immersive" : "android-lyrics npv"}>{content}</main>;
 }

@@ -50,6 +50,9 @@ final class PackageLyssna {
     private static final String HAS_LYRICS = "Lp/anh0;->a(Lcom/spotify/player/model/ContextTrack;)Z";
     private static final String NPV_LYRICS_STATE = "Lp/pc40;->apply(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String LYRICS_ABSENT = "Lp/jkh0;->a:Lp/jkh0;";
+    private static final String NPV_CARD_LOADER = "Lp/s6g0;->a(Lp/gk40;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lp/fnn;)Ljava/lang/Object;";
+    private static final String NPV_CARD_ABSENT = "Lp/k6g0;->a:Lp/k6g0;";
+    private static final String NPV_CARD_ERROR_LOG = "Error loading lyrics from NPV element";
     private static final String ELEMENT_RENDERER = "Lp/ecy;->c(Lp/sra;Ljava/lang/Object;Lp/tzo0;Lp/nhf1;Lp/lvk;II)V";
     private static final String PLAYER_STATE = "Lcom/spotify/player/model/PlayerState;";
     private static final String LYRICS_STATE_MAPPER = "Lp/kq0;";
@@ -89,9 +92,9 @@ final class PackageLyssna {
             int mapperAndCard = patchDex(apk, "classes4.dex", patched);
             int canvas = patchDex(apk, "classes6.dex", patched);
             int embeddedAndGate = patchDex(apk, "classes8.dex", patched);
-            int fullscreen = patchDex(apk, "classes9.dex", patched);
+            int fullscreenAndLoader = patchDex(apk, "classes9.dex", patched);
             int npvState = patchDex(apk, "classes10.dex", patched);
-            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedAndGate != 2 || fullscreen != 2 || npvState != 1
+            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedAndGate != 2 || fullscreenAndLoader != 4 || npvState != 1
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -223,9 +226,46 @@ final class PackageLyssna {
                 boolean embeddedPage = method.toString().equals(EMBEDDED_PAGE);
                 boolean hasLyrics = method.toString().equals(HAS_LYRICS);
                 boolean npvLyricsState = method.toString().equals(NPV_LYRICS_STATE);
+                boolean npvCardLoader = method.toString().equals(NPV_CARD_LOADER);
                 boolean afterThrowable = false;
                 int failure = 0;
+                int nopRemaining = 0;
                 for (var instruction : original) {
+                    if (nopRemaining > 0) {
+                        edit.replaceInstruction(index, new BuilderInstruction10x(Opcode.NOP));
+                        nopRemaining--;
+                        index++;
+                        continue;
+                    }
+                    if (npvCardLoader && instruction.getOpcode() == Opcode.SGET_OBJECT
+                        && ((ReferenceInstruction) instruction).getReference().toString().equals(NPV_CARD_ABSENT)) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        int target = ((OneRegisterInstruction) instruction).getRegisterA();
+                        var fallback = new ImmutableMethodReference(ADDON, "missingNpvCard",
+                            List.of("Ljava/lang/String;", "Ljava/lang/String;"), "Ljava/lang/Object;");
+                        // v11 is trackUri and v12 is playbackId in Lp/s6g0;->a.
+                        edit.replaceInstruction(index, new BuilderInstruction35c(
+                            Opcode.INVOKE_STATIC, 2, 11, 12, 0, 0, 0, fallback));
+                        edit.addInstruction(index + 1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, target));
+                        hooks++;
+                        index += 2;
+                        continue;
+                    }
+                    if (npvCardLoader && instruction.getOpcode() == Opcode.CONST_STRING
+                        && ((ReferenceInstruction) instruction).getReference().toString().equals(NPV_CARD_ERROR_LOG)) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        int target = ((OneRegisterInstruction) instruction).getRegisterA();
+                        var fallback = new ImmutableMethodReference(ADDON, "missingNpvCard",
+                            List.of("Ljava/lang/String;", "Ljava/lang/String;"), "Ljava/lang/Object;");
+                        // Replace Logger.e + new Lp/i6g0;(error) with a fallback Lp/l6g0; card before v11 is overwritten.
+                        edit.replaceInstruction(index, new BuilderInstruction35c(
+                            Opcode.INVOKE_STATIC, 2, 11, 12, 0, 0, 0, fallback));
+                        edit.addInstruction(index + 1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, target));
+                        nopRemaining = 4;
+                        hooks++;
+                        index += 2;
+                        continue;
+                    }
                     if (npvLyricsState && afterThrowable && instruction.getOpcode() == Opcode.SGET_OBJECT
                         && ((ReferenceInstruction) instruction).getReference().toString().equals(LYRICS_ABSENT)) {
                         // Keep the NPV lyrics card mounted when the host lookup fails so Lyssna can fill it.

@@ -80,6 +80,10 @@ public final class InAppLyrics {
         return MissingLyrics.STATE;
     }
 
+    public static Object missingNpvCard(String trackUri, String playbackId) {
+        return MissingLyrics.npvCard(trackUri, playbackId);
+    }
+
     public static void mountFullscreen(Activity activity) {
         activity.setContentView(new LyricsPane(activity, false, recentPlayback(), activity::finish));
     }
@@ -149,21 +153,48 @@ public final class InAppLyrics {
     }
 
     private static final class MissingLyrics {
+        private static final Object EMPTY = emptyLyrics();
         private static final Object STATE = create();
+
+        private static Object emptyLyrics() {
+            try {
+                Object fallback = field(Class.forName("p.nkh0"), "k").get(null);
+                return field(fallback.getClass(), "a").get(fallback);
+            } catch (ReflectiveOperationException error) {
+                android.util.Log.w("LyssnaLyrics", "Could not read empty host lyrics", error);
+                return null;
+            }
+        }
 
         private static Object create() {
             try {
-                Object fallback = field(Class.forName("p.nkh0"), "k").get(null);
-                Object empty = field(fallback.getClass(), "a").get(fallback);
+                if (EMPTY == null) throw new IllegalStateException("Empty host lyrics unavailable");
                 var loaded = Class.forName("p.kkh0").getDeclaredConstructor(Class.forName("p.nyh"));
                 loaded.setAccessible(true);
-                return loaded.newInstance(empty);
-            } catch (ReflectiveOperationException error) {
+                return loaded.newInstance(EMPTY);
+            } catch (ReflectiveOperationException | IllegalStateException error) {
                 android.util.Log.w("LyssnaLyrics", "Could not keep the NPV lyrics card", error);
                 try {
                     return field(Class.forName("p.jkh0"), "a").get(null);
                 } catch (ReflectiveOperationException ignored) {
                     throw new IllegalStateException("The host lyrics state is unavailable", error);
+                }
+            }
+        }
+
+        private static Object npvCard(String trackUri, String playbackId) {
+            try {
+                if (EMPTY == null) throw new IllegalStateException("Empty host lyrics unavailable");
+                var card = Class.forName("p.l6g0").getDeclaredConstructor(
+                    String.class, String.class, String.class, Class.forName("p.nyh"));
+                card.setAccessible(true);
+                return card.newInstance(trackUri, playbackId, null, EMPTY);
+            } catch (ReflectiveOperationException | IllegalStateException error) {
+                android.util.Log.w("LyssnaLyrics", "Could not build fallback NPV lyrics card", error);
+                try {
+                    return field(Class.forName("p.k6g0"), "a").get(null);
+                } catch (ReflectiveOperationException ignored) {
+                    throw new IllegalStateException("The host NPV lyrics card state is unavailable", error);
                 }
             }
         }

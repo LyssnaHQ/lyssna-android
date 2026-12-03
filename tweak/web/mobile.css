@@ -122,7 +122,7 @@ body {
 .android-lyrics.npv .compact .lyric-line {
   letter-spacing: normal;
   line-height: 1.25;
-  font-size: var(--android-npv-lyric-size, inherit);
+  font-size: var(--android-npv-lyric-size, var(--lyric-size));
 }
 
 .android-lyrics .lyrics-display .lyric-line {
@@ -133,6 +133,7 @@ body {
 
 .android-lyrics .lyrics-display .lyric-wait {
   justify-content: flex-start;
+  padding-inline-start: 10px;
 }
 
 .android-lyrics .android-close-lyrics {
