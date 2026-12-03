@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ChevronDown } from "lucide-react";
 import { LyricsPage, TimedLyricsPreview } from "@desktop/components";
@@ -132,27 +132,88 @@ function player(request: PlayerRequest) {
   window.LyssnaAndroid?.player(request.command, value);
 }
 
+function longestWord(lyrics?: Lyrics): string {
+  if (!lyrics) return "";
+  let best = "";
+  for (const line of lyrics.lines) {
+    for (const part of line.text.split(/\s+/)) {
+      if (part.length > best.length) best = part;
+    }
+  }
+  return best;
+}
+
+function measureWordWidth(word: string, fontSizePx: number): number {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return 0;
+  ctx.font = `700 ${fontSizePx}px Metropolis, "Segoe UI", sans-serif`;
+  return ctx.measureText(word).width;
+}
+
 function AndroidLyrics() {
   const [song, setSong] = useState<Song>({});
   const [lyrics, setLyrics] = useState<Lyrics>();
-  const [clock, setClock] = useState({ position: 0, duration: 0, playing: false, at: Date.now() });
+  const [clock, setClock] = useState({ position: 0, duration: 0, playing: false, at: Date.now(), revision: 0 });
+  const containerRef = useRef<HTMLElement>(null);
+  const [fitScale, setFitScale] = useState(1);
+  const widestWord = useMemo(() => longestWord(lyrics), [lyrics]);
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el || !widestWord) {
+      setFitScale(1);
+      return;
+    }
+    const basePx = fullscreen ? Math.round(settings.lyric_size * 1.6) : 24;
+    const update = () => {
+      const scroll = el.querySelector<HTMLElement>(".lyric-scroll");
+      const width = scroll ? scroll.clientWidth : el.clientWidth;
+      // Reserve room for horizontal padding and active-line scale (1.03x).
+      const available = Math.max(0, width - (fullscreen ? 40 : 24));
+      if (!available) return;
+      const measured = measureWordWidth(widestWord, basePx) * 1.06;
+      const next = measured > available ? Math.max(0.45, available / measured) : 1;
+      setFitScale((prev) => (Math.abs(prev - next) > 0.01 ? next : prev));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [widestWord]);
   useEffect(() => {
     window.lyssnaSong = (song) => {
       setSong(song);
       setLyrics(lyricsFor(song));
     };
-    window.lyssnaTransport = (next) => setClock({ ...next, at: Date.now() });
+    window.lyssnaTransport = (next) =>
+      setClock((prev) => {
+        const now = Date.now();
+        const expected = prev.playing ? prev.position + Math.max(0, now - prev.at) : prev.position;
+        const jumped = Math.abs(next.position - expected) > 750 || next.playing !== prev.playing;
+        return { ...next, at: now, revision: prev.revision + (jumped ? 1 : 0) };
+      });
     window.LyssnaAndroid?.ready();
     return () => {
       delete window.lyssnaSong;
       delete window.lyssnaTransport;
     };
   }, []);
+  const handlePlayer = (request: PlayerRequest) => {
+    if (request.command === "seek" && "positionMs" in request && typeof request.positionMs === "number") {
+      const target = request.positionMs;
+      setClock((prev) => ({ ...prev, position: target, at: Date.now(), revision: prev.revision + 1 }));
+    }
+    player(request);
+  };
   const status = song.status === "error" ? "Couldn’t load Lyssna lyrics"
     : song.status === "missing" || song.status === "ready" ? "No Lyssna lyrics for this track"
     : "Loading Lyssna lyrics…";
   const placeholder = <div className="android-lyrics-status" role="status">{status}</div>;
   const track = trackFor(song, clock.duration);
+  const effectiveSettings = useMemo(
+    () => ({ ...settings, lyric_size: Math.max(16, Math.floor(settings.lyric_size * fitScale)) }),
+    [fitScale],
+  );
   const state: AppState = {
     ...emptyState,
     playback: {
@@ -160,10 +221,12 @@ function AndroidLyrics() {
       item: track,
       progress_ms: clock.position,
       is_playing: clock.playing,
-      device: { name: "Lyssna", is_active: true },
+      // Use a non-local device name so PlaybackClock snaps on backward seeks and never stalls at 500ms.
+      device: { name: "Spotify", is_active: true },
     },
-    settings,
+    settings: effectiveSettings,
     observed_at: clock.at,
+    clock_revision: clock.revision,
     lyrics,
   };
 
@@ -172,7 +235,7 @@ function AndroidLyrics() {
     content = (
       <LyricsPage
         state={state}
-        onPlayer={player}
+        onPlayer={handlePlayer}
         onAlbum={() => {}}
         onArtist={() => {}}
         onImport={() => {}}
@@ -194,11 +257,14 @@ function AndroidLyrics() {
   } else {
     content = (
       <article className="now-card lyric-preview">
-        {lyrics ? <TimedLyricsPreview state={state} onPlayer={player} /> : placeholder}
+        {lyrics ? <TimedLyricsPreview state={state} onPlayer={handlePlayer} /> : placeholder}
       </article>
     );
   }
-  return <main className={fullscreen ? "android-lyrics immersive" : "android-lyrics npv"}>{content}</main>;
+  const style = !fullscreen && fitScale < 1
+    ? ({ "--android-npv-lyric-size": `${Math.max(14, Math.floor(24 * fitScale))}px` } as CSSProperties)
+    : undefined;
+  return <main ref={containerRef} style={style} className={fullscreen ? "android-lyrics immersive" : "android-lyrics npv"}>{content}</main>;
 }
 
 createRoot(document.getElementById("root")!).render(<AndroidLyrics />);

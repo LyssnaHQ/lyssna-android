@@ -47,6 +47,7 @@ final class PackageLyssna {
     private static final String SET_VIDEO_SURFACE = "Lp/d6b;->d(Lcom/spotify/betamax/player/VideoSurfaceView;)V";
     private static final String EMBEDDED_PAGE = "Lp/l0f0;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String EMBEDDED_PAGE_ROUTE = "Lp/uph0;";
+    private static final String HAS_LYRICS = "Lp/anh0;->a(Lcom/spotify/player/model/ContextTrack;)Z";
     private static final String NPV_LYRICS_STATE = "Lp/pc40;->apply(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String LYRICS_ABSENT = "Lp/jkh0;->a:Lp/jkh0;";
     private static final String ELEMENT_RENDERER = "Lp/ecy;->c(Lp/sra;Ljava/lang/Object;Lp/tzo0;Lp/nhf1;Lp/lvk;II)V";
@@ -87,10 +88,10 @@ final class PackageLyssna {
             int playback = patchDex(apk, "classes.dex", patched) + patchDex(apk, "classes3.dex", patched);
             int mapperAndCard = patchDex(apk, "classes4.dex", patched);
             int canvas = patchDex(apk, "classes6.dex", patched);
-            int embeddedPage = patchDex(apk, "classes8.dex", patched);
+            int embeddedAndGate = patchDex(apk, "classes8.dex", patched);
             int fullscreen = patchDex(apk, "classes9.dex", patched);
             int npvState = patchDex(apk, "classes10.dex", patched);
-            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedPage != 1 || fullscreen != 2 || npvState != 1
+            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedAndGate != 2 || fullscreen != 2 || npvState != 1
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -213,12 +214,14 @@ final class PackageLyssna {
                 boolean readingLyricsState = false;
                 boolean renderingLyrics = false;
                 boolean checkingHostLyrics = false;
+                boolean checkingHasLyrics = false;
                 boolean npvCard = method.toString().equals(NPV_CARD);
                 boolean npvCardHeader = method.toString().equals(NPV_CARD_HEADER);
                 boolean fullscreenActivity = method.toString().equals(FULLSCREEN_CREATE);
                 boolean npvTeaser = method.toString().equals(NPV_TEASER);
                 boolean canvasBind = method.toString().equals(CANVAS_BIND);
                 boolean embeddedPage = method.toString().equals(EMBEDDED_PAGE);
+                boolean hasLyrics = method.toString().equals(HAS_LYRICS);
                 boolean npvLyricsState = method.toString().equals(NPV_LYRICS_STATE);
                 boolean afterThrowable = false;
                 int failure = 0;
@@ -261,6 +264,17 @@ final class PackageLyssna {
                             hooks++;
                             index++;
                         }
+                    }
+                    if (checkingHasLyrics && instruction.getOpcode() == Opcode.MOVE_RESULT) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        int register = ((OneRegisterInstruction) instruction).getRegisterA();
+                        edit.replaceInstruction(index, new BuilderInstruction11n(Opcode.CONST_4, register, 1));
+                        checkingHasLyrics = false;
+                        hooks++;
+                    }
+                    if (hasLyrics && instruction instanceof ReferenceInstruction ref
+                        && ref.getReference().toString().equals("Ljava/lang/Boolean;->parseBoolean(Ljava/lang/String;)Z")) {
+                        checkingHasLyrics = true;
                     }
                     if (checkingHostLyrics && instruction.getOpcode() == Opcode.MOVE_RESULT) {
                         if (edit == null) edit = new MutableMethodImplementation(implementation);
