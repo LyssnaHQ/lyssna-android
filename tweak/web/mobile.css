@@ -133,9 +133,16 @@ body {
 .android-lyrics .lyric-scroll {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
+  scrollbar-width: none;
   /* mask-image on a scroll container disables Chromium compositor scrolling in Android WebView. */
   mask-image: none;
   -webkit-mask-image: none;
+}
+
+.android-lyrics .lyric-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .android-lyrics .lyrics-display .lyric-line {
