@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.LruCache;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.widget.LinearLayout;
 
@@ -353,6 +354,9 @@ public final class InAppLyrics {
         private String catalogue;
         private String status = "loading";
         private Playing transport;
+        private int savedCardHeight = Integer.MIN_VALUE;
+        private int savedTopMargin;
+        private int savedBottomMargin;
 
         private LyricsPane(Context context, boolean compact, Playing initial, Runnable close) {
             super(context);
@@ -486,10 +490,34 @@ public final class InAppLyrics {
         private void setCardVisible(boolean visible) {
             if (!compact) return;
             View card = findCardContainer();
-            if (card != null) {
-                int target = visible ? View.VISIBLE : View.GONE;
-                if (card.getVisibility() != target) card.setVisibility(target);
+            if (card == null) return;
+            ViewGroup.LayoutParams lp = card.getLayoutParams();
+            if (lp != null) {
+                if (savedCardHeight == Integer.MIN_VALUE) {
+                    savedCardHeight = lp.height;
+                    if (lp instanceof ViewGroup.MarginLayoutParams mlp) {
+                        savedTopMargin = mlp.topMargin;
+                        savedBottomMargin = mlp.bottomMargin;
+                    }
+                }
+                int targetHeight = visible ? savedCardHeight : 0;
+                boolean changed = lp.height != targetHeight;
+                lp.height = targetHeight;
+                if (lp instanceof ViewGroup.MarginLayoutParams mlp) {
+                    int targetTop = visible ? savedTopMargin : 0;
+                    int targetBottom = visible ? savedBottomMargin : 0;
+                    if (mlp.topMargin != targetTop || mlp.bottomMargin != targetBottom) {
+                        mlp.topMargin = targetTop;
+                        mlp.bottomMargin = targetBottom;
+                        changed = true;
+                    }
+                }
+                if (changed) card.setLayoutParams(lp);
             }
+            int target = visible ? View.VISIBLE : View.GONE;
+            if (card.getVisibility() != target) card.setVisibility(target);
+            card.requestLayout();
+            if (card.getParent() instanceof View parent) parent.requestLayout();
         }
 
         private View findCardContainer() {
