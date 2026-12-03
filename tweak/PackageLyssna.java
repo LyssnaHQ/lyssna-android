@@ -131,6 +131,8 @@ final class PackageLyssna {
         renameStringResource(table, 0x7f121b3e, LYSSNA_PACKAGE + ".mediaapi");
         table.refreshFull();
 
+        replaceSplashIcon(apk, mark.getResourceId());
+
         manifest.setPackageName(LYSSNA_PACKAGE);
         manifest.setMinSdkVersion(30);
         renamePermissionsAndAuthorities(manifest.getManifestElement());
@@ -140,8 +142,10 @@ final class PackageLyssna {
             var components = application.getElements(elementName);
             while (components.hasNext()) {
                 var component = (ResXmlElement) components.next();
-                if (isLauncher(component)) applyBrand(component, mark.getResourceId());
                 var name = component.searchAttributeByResourceId(0x01010003);
+                if (isLauncher(component) || (name != null && "com.spotify.music.SpotifyMainActivity".equals(name.getValueAsString()))) {
+                    applyBrand(component, mark.getResourceId());
+                }
                 if (name != null && FULLSCREEN_ACTIVITY.equals(name.getValueAsString())) {
                     var configuration = component.getOrCreateAndroidAttribute("configChanges", 0x0101001f);
                     // Keep the responsive lyrics view through orientation and window size changes.
@@ -156,6 +160,33 @@ final class PackageLyssna {
         addFile(apk, ICON, Files.readAllBytes(icon));
         addFile(apk, "assets/lyssna_icon_license.txt", Files.readAllBytes(license));
         return label.getResourceId();
+    }
+
+    private static void replaceSplashIcon(ApkModule apk, int iconResId) throws IOException {
+        var source = apk.getInputSource("res/drawable/launcher_screen.xml");
+        if (source == null) return;
+        var xml = new com.reandroid.arsc.chunk.xml.ResXmlDocument();
+        try (var stream = source.openStream()) {
+            xml.readBytes(stream);
+        }
+        replaceSplashBitmapSrc(xml.getDocumentElement(), iconResId);
+        xml.refreshFull();
+        addFile(apk, "res/drawable/launcher_screen.xml", xml.getBytes());
+    }
+
+    private static void replaceSplashBitmapSrc(ResXmlElement element, int iconResId) {
+        if (element == null) return;
+        if ("bitmap".equals(element.getName())) {
+            var src = element.searchAttributeByResourceId(0x01010119);
+            if (src != null) {
+                src.setValueType(ValueType.REFERENCE);
+                src.setData(iconResId);
+            }
+        }
+        var children = element.getElements();
+        while (children.hasNext()) {
+            replaceSplashBitmapSrc((ResXmlElement) children.next(), iconResId);
+        }
     }
 
     private static void renameStringResource(com.reandroid.arsc.chunk.TableBlock table, int resourceId, String value) {

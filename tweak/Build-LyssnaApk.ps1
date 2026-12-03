@@ -21,7 +21,7 @@ $editorHash = 'a9cd40df818845456be6d696de6110c89edf4b0a0580cb83438ed6b25a366e67'
 $merged = Join-Path $work 'spotify-merged.apk'
 $unsigned = Join-Path $work 'lyssna-unsigned.apk'
 $aligned = Join-Path $work 'lyssna-aligned.apk'
-$output = Join-Path $work 'Lyssna-9.2.4.2659-debug.apk'
+$output = Join-Path $work 'Lyssna-0.1.0.apk'
 $staging = Join-Path $work ([guid]::NewGuid().ToString('N'))
 
 function Invoke-BuildTool {
