@@ -63,16 +63,49 @@ public final class LyssnaLyricsClient {
 
     /** Fetches the catalogue document, including TTML and contributor attribution. */
     public Optional<String> loadSpotifyDocument(String trackId) throws IOException {
+        return loadSpotifyDocument(trackId, null, 0);
+    }
+
+    /** Fetches the catalogue document by Spotify track ID, with optional ISRC and duration hints. */
+    public Optional<String> loadSpotifyDocument(String trackId, String isrc, long durationMs) throws IOException {
         if (!TRACK_ID.matcher(trackId).matches()) {
             throw new IllegalArgumentException("Expected a Spotify track ID");
         }
-        String query = apiKey == null ? "?source=lyssna" : "";
+        StringBuilder query = new StringBuilder();
+        if (apiKey == null) query.append("?source=lyssna");
+        String code = normalizeIsrc(isrc);
+        if (code != null) {
+            query.append(query.length() == 0 ? "?" : "&").append("isrc=").append(code);
+        }
+        if (durationMs >= 1_000 && durationMs <= 3_600_000) {
+            query.append(query.length() == 0 ? "?" : "&").append("duration_ms=").append(durationMs);
+        }
         return fetchJson(API + "/v1/lyrics/spotify/" + trackId + query, true);
     }
 
-    /** Falls back to Apple Music via Lyssna by matching title, artist, and duration in the iTunes catalogue. */
+    /** Resolves an ISRC from track metadata or Deezer search. */
+    public String resolveIsrc(String isrc, String title, String artist, long durationMs) throws IOException {
+        String code = normalizeIsrc(isrc);
+        return code != null ? code : resolveIsrcViaDeezer(title, artist, durationMs);
+    }
+
+    /** Falls back to Apple Music via Lyssna: ISRC first (matching desktop), then iTunes Search, with duration validation. */
     public Optional<String> loadAppleTrackDocument(String title, String artist, long durationMs) throws IOException {
-        if (apiKey == null || title == null || title.isBlank() || artist == null || artist.isBlank() || durationMs <= 0) {
+        return loadAppleTrackDocument(null, title, artist, durationMs);
+    }
+
+    public Optional<String> loadAppleTrackDocument(String isrc, String title, String artist, long durationMs) throws IOException {
+        if (apiKey == null) return Optional.empty();
+        String durationParam = durationMs >= 1_000 && durationMs <= 3_600_000 ? "&duration_ms=" + durationMs : "";
+        String code = normalizeIsrc(isrc);
+        if (code != null) {
+            Optional<String> byIsrc = fetchJson(
+                API + "/v1/lyrics/isrc/" + code + "?source=apple_music" + durationParam, true);
+            if (byIsrc.isPresent() && sameRecording(byIsrc.get(), durationMs)) {
+                return byIsrc;
+            }
+        }
+        if (title == null || title.isBlank() || artist == null || artist.isBlank() || durationMs <= 0) {
             return Optional.empty();
         }
         String term = URLEncoder.encode(title.trim() + " " + primaryArtist(artist), StandardCharsets.UTF_8);
@@ -81,9 +114,42 @@ public final class LyssnaLyricsClient {
         if (search.isEmpty()) return Optional.empty();
         long appleId = matchAppleSong(search.get(), title, artist, durationMs);
         if (appleId <= 0) return Optional.empty();
-        return fetchJson(
-            API + "/v1/lyrics/apple_music/" + appleId + "?source=apple_music&duration_ms=" + durationMs,
-            true);
+        Optional<String> byId = fetchJson(
+            API + "/v1/lyrics/apple_music/" + appleId + "?source=apple_music" + durationParam, true);
+        return byId.isPresent() && sameRecording(byId.get(), durationMs) ? byId : Optional.empty();
+    }
+
+    private static boolean sameRecording(String documentJson, long durationMs) {
+        if (durationMs <= 0) return true;
+        try {
+            String ttml = new JSONObject(documentJson).optString("ttml", "");
+            if (ttml.isEmpty()) return true;
+            var matcher = Pattern.compile("<body[^>]*\\bdur=\"([^\"]+)\"").matcher(ttml);
+            if (!matcher.find()) return true;
+            long ttmlMs = parseTtmlDurationMs(matcher.group(1));
+            return ttmlMs <= 0 || Math.abs(ttmlMs - durationMs) <= 10_000;
+        } catch (JSONException ignored) {
+            return true;
+        }
+    }
+
+    private static long parseTtmlDurationMs(String raw) {
+        String value = raw.trim();
+        var unit = Pattern.compile("^(\\d+(?:\\.\\d+)?)(ms|s|m|h)?$").matcher(value);
+        if (unit.matches()) {
+            double num = Double.parseDouble(unit.group(1));
+            String suffix = unit.group(2);
+            double factor = "ms".equals(suffix) ? 1 : "m".equals(suffix) ? 60_000 : "h".equals(suffix) ? 3_600_000 : 1_000;
+            return Math.round(num * factor);
+        }
+        var clock = Pattern.compile("^(?:(\\d+):)?(\\d{1,2}):(\\d{2}(?:\\.\\d+)?)$").matcher(value);
+        if (clock.matches()) {
+            long hours = clock.group(1) != null ? Long.parseLong(clock.group(1)) : 0;
+            long minutes = Long.parseLong(clock.group(2));
+            double seconds = Double.parseDouble(clock.group(3));
+            return Math.round((hours * 3600 + minutes * 60 + seconds) * 1000);
+        }
+        return -1;
     }
 
     /** Falls back to lrc.red by ISRC (direct or resolved via Deezer search). */
@@ -357,8 +423,9 @@ public final class LyssnaLyricsClient {
                 if (diff > 2_000) continue;
                 String itemTitle = normalize(item.optString("trackName"));
                 String itemArtist = normalize(item.optString("artistName"));
+                if (wantTitle.isEmpty() || wantArtist.isEmpty()) continue;
                 if (!itemTitle.equals(wantTitle)) continue;
-                if (!itemArtist.contains(wantArtist) && !wantArtist.contains(itemArtist)) continue;
+                if (!itemArtist.contains(wantArtist)) continue;
                 if (diff < bestDiff) {
                     bestDiff = diff;
                     bestId = id;
@@ -371,7 +438,7 @@ public final class LyssnaLyricsClient {
     }
 
     private static String normalize(String value) {
-        return value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]+", "");
+        return value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
     }
 
     private static String read(InputStream input) throws IOException {

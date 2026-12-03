@@ -458,17 +458,25 @@ public final class InAppLyrics {
                         prefs.edit().putString("install", value).apply();
                     }
                 });
-                Optional<String> lyrics = client.loadSpotifyDocument(id);
+                Playing current = transport;
+                if (current == null || !id.equals(current.id())) current = playback(id);
+                long duration = current != null ? current.duration() : 0;
+                String isrc = current != null ? current.isrc() : null;
+                Optional<String> lyrics = client.loadSpotifyDocument(id, isrc, duration);
                 if (lyrics.isEmpty() || !hasWordTiming(lyrics.get())) {
-                    Playing current = transport;
-                    if (current == null || !id.equals(current.id())) current = playback(id);
                     if (current != null) {
+                        if (isrc == null || isrc.isEmpty()) {
+                            isrc = client.resolveIsrc(null, current.title(), current.artist(), duration);
+                            if (lyrics.isEmpty() && isrc != null) {
+                                lyrics = client.loadSpotifyDocument(id, isrc, duration);
+                            }
+                        }
                         if (lyrics.isEmpty()) {
-                            lyrics = client.loadAppleTrackDocument(current.title(), current.artist(), current.duration());
+                            lyrics = client.loadAppleTrackDocument(isrc, current.title(), current.artist(), duration);
                         }
                         if (lyrics.isEmpty() || !hasWordTiming(lyrics.get())) {
                             Optional<String> lrcRed = client.loadLrcRedDocument(
-                                current.isrc(), current.title(), current.artist(), current.duration());
+                                isrc, current.title(), current.artist(), duration);
                             if (lrcRed.isPresent() && (lyrics.isEmpty() || hasWordTiming(lrcRed.get()))) {
                                 lyrics = lrcRed;
                             }

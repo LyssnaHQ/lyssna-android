@@ -58,6 +58,7 @@ const settings = {
   ...emptyState.settings,
   canvas_lyrics: false,
   animated_covers: false,
+  experimental_word_sync: true,
   lyrics_hide_artwork: true,
   lyrics_background: "color" as const,
   lyrics_up_next: false,
