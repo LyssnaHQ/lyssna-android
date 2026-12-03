@@ -459,13 +459,19 @@ public final class InAppLyrics {
                     }
                 });
                 Optional<String> lyrics = client.loadSpotifyDocument(id);
-                if (lyrics.isEmpty()) {
+                if (lyrics.isEmpty() || !hasWordTiming(lyrics.get())) {
                     Playing current = transport;
                     if (current == null || !id.equals(current.id())) current = playback(id);
                     if (current != null) {
-                        lyrics = client.loadAppleTrackDocument(current.title(), current.artist(), current.duration());
                         if (lyrics.isEmpty()) {
-                            lyrics = client.loadLrcRedDocument(current.isrc(), current.title(), current.artist(), current.duration());
+                            lyrics = client.loadAppleTrackDocument(current.title(), current.artist(), current.duration());
+                        }
+                        if (lyrics.isEmpty() || !hasWordTiming(lyrics.get())) {
+                            Optional<String> lrcRed = client.loadLrcRedDocument(
+                                current.isrc(), current.title(), current.artist(), current.duration());
+                            if (lrcRed.isPresent() && (lyrics.isEmpty() || hasWordTiming(lrcRed.get()))) {
+                                lyrics = lrcRed;
+                            }
                         }
                     }
                 }
@@ -476,6 +482,10 @@ public final class InAppLyrics {
                 android.util.Log.w("LyssnaLyrics", "The Lyssna catalogue could not be read", error);
                 main.post(() -> showResult(id, Optional.empty(), "error"));
             }
+        }
+
+        private static boolean hasWordTiming(String documentJson) {
+            return documentJson != null && documentJson.contains("<span") && documentJson.contains("begin=");
         }
 
         private void showResult(String id, Optional<String> lyrics, String emptyStatus) {

@@ -7,6 +7,8 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.MotionEvent;
+import android.view.ViewParent;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -24,12 +26,14 @@ final class LyricsWebView extends WebView {
     private static final String DOMAIN = "appassets.androidplatform.net";
     private static final String PREFIX = "/lyssna-web/";
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final boolean fullscreen;
     private boolean ready;
     private JSONObject song;
     private String transport = "{}";
 
     LyricsWebView(Context context, boolean fullscreen, BiConsumer<String, Long> player, Runnable close) {
         super(context);
+        this.fullscreen = fullscreen;
         setBackgroundColor(Color.TRANSPARENT);
         setVerticalScrollBarEnabled(false);
         getSettings().setJavaScriptEnabled(true);
@@ -72,6 +76,21 @@ final class LyricsWebView extends WebView {
 
     private static WebResourceResponse emptyResponse() {
         return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (!fullscreen) {
+            ViewParent parent = getParent();
+            if (parent != null) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+                    parent.requestDisallowInterceptTouchEvent(true);
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    parent.requestDisallowInterceptTouchEvent(false);
+                }
+            }
+        }
+        return super.onTouchEvent(event);
     }
 
     void setSong(JSONObject song) {

@@ -130,10 +130,22 @@ body {
   font-size: var(--android-npv-lyric-size, var(--lyric-size));
 }
 
+.android-lyrics .lyric-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
 .android-lyrics .lyrics-display .lyric-line {
   text-align: left;
   transform-origin: left center;
   touch-action: pan-y;
+  /* Per-line Gaussian blur exhausts Android WebView tile memory and stutters scrolling. */
+  filter: none;
+}
+
+.android-lyrics .lyric-line:is(.active, [data-settling]) :is(.lyric-syllable, .lyric-letter),
+.android-lyrics .lyric-line.active + .lyric-line.background-vocal :is(.lyric-syllable, .lyric-letter) {
+  will-change: auto;
 }
 
 .android-lyrics .lyrics-display .lyric-wait {

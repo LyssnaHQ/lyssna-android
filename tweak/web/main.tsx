@@ -208,7 +208,12 @@ function AndroidLyrics() {
       setClock((prev) => {
         const now = Date.now();
         const expected = prev.playing ? prev.position + Math.max(0, now - prev.at) : prev.position;
-        const jumped = Math.abs(next.position - expected) > 750 || next.playing !== prev.playing;
+        const drift = Math.abs(next.position - expected);
+        const jumped = drift > 750 || next.playing !== prev.playing;
+        // Let PlaybackClock advance in rAF without re-rendering React 8 times a second while scrolling.
+        if (!jumped && prev.duration > 0 && prev.duration === next.duration && prev.playing === next.playing && drift <= 350) {
+          return prev;
+        }
         return { ...next, at: now, revision: prev.revision + (jumped ? 1 : 0) };
       });
     window.LyssnaAndroid?.ready();
