@@ -2,6 +2,7 @@ package org.lyssna.android.lyrics;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
@@ -63,11 +64,33 @@ public final class InAppLyrics {
         }
     }
 
+    public static void renderFullscreen(Object element, Object props, Object modifier, Object layout,
+                                        Object composer, int changed, int defaults) {
+        ComposeBridge bridge = ComposeBridge.INSTANCE;
+        if (bridge == null) return;
+        try {
+            bridge.renderPage(modifier, composer);
+        } catch (ReflectiveOperationException error) {
+            android.util.Log.w("LyssnaLyrics", "Could not load the Lyssna fullscreen renderer", error);
+        }
+    }
+
     public static void mountFullscreen(Activity activity) {
+        activity.setContentView(new LyricsPane(activity, false, recentPlayback(), activity::finish));
+    }
+
+    private static Playing recentPlayback() {
         var recent = lastPlayback;
-        Playing initial = recent != null && SystemClock.elapsedRealtime() - recent.observedAt() < 5000
-            ? recent.state() : null;
-        activity.setContentView(new LyricsPane(activity, false, initial, activity::finish));
+        return recent != null && SystemClock.elapsedRealtime() - recent.observedAt() < 5000 ? recent.state() : null;
+    }
+
+    private static void goBack(Context context) {
+        while (!(context instanceof Activity) && context instanceof ContextWrapper wrapper) {
+            Context base = wrapper.getBaseContext();
+            if (base == context) return;
+            context = base;
+        }
+        if (context instanceof Activity activity) activity.onBackPressed();
     }
 
     private static Playing playback(String expectedId) {
@@ -171,8 +194,8 @@ public final class InAppLyrics {
         }
     }
 
-    private record ComposeBridge(Class<?> function, Method androidView, Object unit, Field parameters,
-                                 Field first, Field second) {
+    private record ComposeBridge(Class<?> function, Method androidView, Object unit, Object emptyModifier,
+                                 Field parameters, Field first, Field second) {
         private static final ComposeBridge INSTANCE = discover();
 
         private static ComposeBridge discover() {
@@ -184,7 +207,8 @@ public final class InAppLyrics {
                 Field parameters = field(Class.forName("p.yxh0"), "a");
                 Class<?> renderParams = parameters.getType();
                 return new ComposeBridge(function, view, field(Class.forName("p.vel1"), "a").get(null),
-                    parameters, field(renderParams, "a"), field(renderParams, "b"));
+                    field(Class.forName("p.qzo0"), "a").get(null), parameters, field(renderParams, "a"),
+                    field(renderParams, "b"));
             } catch (ReflectiveOperationException error) {
                 android.util.Log.w("LyssnaLyrics", "Spotify lyrics element is unavailable", error);
                 return null;
@@ -201,6 +225,15 @@ public final class InAppLyrics {
                 return unit;
             });
             androidView.invoke(null, factory, modifier, update, composer, 0, 0);
+        }
+
+        private void renderPage(Object modifier, Object composer) throws ReflectiveOperationException {
+            Object factory = function(arg -> {
+                Context context = (Context) arg;
+                return new LyricsPane(context, false, recentPlayback(), () -> goBack(context));
+            });
+            Object update = function(arg -> unit);
+            androidView.invoke(null, factory, modifier != null ? modifier : emptyModifier, update, composer, 0, 0);
         }
 
         private Object function(java.util.function.Function<Object, Object> call) {
@@ -259,6 +292,14 @@ public final class InAppLyrics {
                     size = Math.min(size, MeasureSpec.getSize(height));
                 }
                 height = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY);
+            } else if (!compact) {
+                // The embedded fullscreen route measures its children loosely; fill the space it offers.
+                if (MeasureSpec.getMode(width) == MeasureSpec.AT_MOST) {
+                    width = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(width), MeasureSpec.EXACTLY);
+                }
+                if (MeasureSpec.getMode(height) == MeasureSpec.AT_MOST) {
+                    height = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(height), MeasureSpec.EXACTLY);
+                }
             }
             super.onMeasure(width, height);
         }

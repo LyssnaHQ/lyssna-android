@@ -44,7 +44,9 @@ final class PackageLyssna {
     private static final String NPV_TEASER = "Lp/vch0;->a1(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CANVAS_BIND = "Lp/x3e;->N(Lcom/spotify/player/model/ContextTrack;)V";
     private static final String SET_VIDEO_SURFACE = "Lp/d6b;->d(Lcom/spotify/betamax/player/VideoSurfaceView;)V";
-    private static final String ELEMENT_RENDERER = "Lp/ecy;->c(Lp/sra;Ljava/lang/Object;Lp/tzo0;Lp/nhf1;Lp/lvk;II)V";
+    private static final String EMBEDDED_PAGE = "Lp/l0f0;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String EMBEDDED_PAGE_ROUTE = "Lp/uph0;";
+    private static final String ELEMENT_RENDERER ="Lp/ecy;->c(Lp/sra;Ljava/lang/Object;Lp/tzo0;Lp/nhf1;Lp/lvk;II)V";
     private static final String PLAYER_STATE = "Lcom/spotify/player/model/PlayerState;";
     private static final String LYRICS_STATE_MAPPER = "Lp/kq0;";
     private static final String NOW_PLAYING_LYRICS = "Lp/s6g0;";
@@ -82,8 +84,10 @@ final class PackageLyssna {
             int playback = patchDex(apk, "classes.dex", patched) + patchDex(apk, "classes3.dex", patched);
             int mapperAndCard = patchDex(apk, "classes4.dex", patched);
             int canvas = patchDex(apk, "classes6.dex", patched);
+            int embeddedPage = patchDex(apk, "classes8.dex", patched);
             int fullscreen = patchDex(apk, "classes9.dex", patched);
-            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || fullscreen != 2 || apk.getInputSource("classes15.dex") != null
+            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedPage != 1 || fullscreen != 2
+                || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
             }
@@ -210,6 +214,7 @@ final class PackageLyssna {
                 boolean fullscreenActivity = method.toString().equals(FULLSCREEN_CREATE);
                 boolean npvTeaser = method.toString().equals(NPV_TEASER);
                 boolean canvasBind = method.toString().equals(CANVAS_BIND);
+                boolean embeddedPage = method.toString().equals(EMBEDDED_PAGE);
                 for (var instruction : original) {
                     if (usesMediaSessionConstructor(instruction)) {
                         if (edit == null) edit = new MutableMethodImplementation(implementation);
@@ -278,11 +283,16 @@ final class PackageLyssna {
                         // Sharing and translation in the host card work on the host's lyrics.
                         renderingLyrics = true;
                     }
+                    if (embeddedPage && instruction instanceof ReferenceInstruction ref
+                        && instruction.getOpcode() == Opcode.CONST_CLASS && ref.getReference().toString().equals(EMBEDDED_PAGE_ROUTE)) {
+                        // Large windows show the fullscreen page as a Compose route instead of the activity.
+                        renderingLyrics = true;
+                    }
                     if (renderingLyrics && instruction instanceof ReferenceInstruction ref
                         && ref.getReference().toString().equals(ELEMENT_RENDERER) && instruction instanceof RegisterRangeInstruction range) {
                         if (edit == null) edit = new MutableMethodImplementation(implementation);
-                        if (npvCard) {
-                            var renderer = new ImmutableMethodReference(ADDON, "renderCard", List.of(
+                        if (npvCard || embeddedPage) {
+                            var renderer = new ImmutableMethodReference(ADDON, npvCard ? "renderCard" : "renderFullscreen", List.of(
                                 "Ljava/lang/Object;", "Ljava/lang/Object;", "Ljava/lang/Object;",
                                 "Ljava/lang/Object;", "Ljava/lang/Object;", "I", "I"), "V");
                             edit.replaceInstruction(index, new BuilderInstruction3rc(
