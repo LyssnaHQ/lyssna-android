@@ -22,7 +22,10 @@ import java.util.regex.Pattern;
 /** Fetches public lyrics from the Lyssna catalogue. */
 public final class LyssnaLyricsClient {
     private static final String API = "https://api.lyssna.org";
+    private static final String LRC_RED_AGENT =
+        "Lyssna-Android/0.1 (+https://github.com/LyssLabs/lyssna-android; 145221345+Stormanzanii@users.noreply.github.com)";
     private static final Pattern TRACK_ID = Pattern.compile("[A-Za-z0-9]{22}");
+    private static final Pattern ISRC_PATTERN = Pattern.compile("[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}");
     private static final int MAX_BYTES = 1024 * 1024;
     private static final int MAX_DIFFICULTY = 28;
     private static final long RETRY_AFTER_MS = 30_000;
@@ -81,6 +84,104 @@ public final class LyssnaLyricsClient {
         return fetchJson(
             API + "/v1/lyrics/apple_music/" + appleId + "?source=apple_music&duration_ms=" + durationMs,
             true);
+    }
+
+    /** Falls back to lrc.red by ISRC (direct or resolved via Deezer search). */
+    public Optional<String> loadLrcRedDocument(String isrc, String title, String artist, long durationMs) throws IOException {
+        String code = normalizeIsrc(isrc);
+        if (code == null) {
+            code = resolveIsrcViaDeezer(title, artist, durationMs);
+        }
+        if (code == null) return Optional.empty();
+        Optional<String> ttml = fetchText("https://lrc.red/s/" + code + ".ttml", LRC_RED_AGENT, "application/xml, text/xml, */*");
+        if (ttml.isEmpty() || ttml.get().isBlank()) return Optional.empty();
+        try {
+            return Optional.of(new JSONObject()
+                .put("source", "lrc.red")
+                .put("ttml", ttml.get())
+                .toString());
+        } catch (JSONException error) {
+            throw new IOException("Could not encode lrc.red lyrics", error);
+        }
+    }
+
+    private static String normalizeIsrc(String raw) {
+        if (raw == null) return null;
+        String cleaned = raw.replace("-", "").trim().toUpperCase(Locale.ROOT);
+        return ISRC_PATTERN.matcher(cleaned).matches() ? cleaned : null;
+    }
+
+    private String resolveIsrcViaDeezer(String title, String artist, long durationMs) throws IOException {
+        if (title == null || title.isBlank() || artist == null || artist.isBlank()) return null;
+        String query = URLEncoder.encode(title.trim() + " " + primaryArtist(artist), StandardCharsets.UTF_8);
+        Optional<String> search = fetchJson("https://api.deezer.com/search?q=" + query + "&limit=8", false);
+        if (search.isEmpty()) return null;
+        long deezerId = matchDeezerSong(search.get(), title, artist, durationMs);
+        if (deezerId <= 0) return null;
+        Optional<String> detail = fetchJson("https://api.deezer.com/track/" + deezerId, false);
+        if (detail.isEmpty()) return null;
+        try {
+            return normalizeIsrc(new JSONObject(detail.get()).optString("isrc", null));
+        } catch (JSONException ignored) {
+            return null;
+        }
+    }
+
+    private static long matchDeezerSong(String body, String title, String artist, long durationMs) {
+        try {
+            JSONArray results = new JSONObject(body).optJSONArray("data");
+            if (results == null) return -1;
+            String wantTitle = normalize(title);
+            String wantArtist = normalize(primaryArtist(artist));
+            long bestId = -1;
+            long bestDiff = Long.MAX_VALUE;
+            for (int i = 0; i < results.length(); i++) {
+                JSONObject item = results.optJSONObject(i);
+                if (item == null) continue;
+                long id = item.optLong("id", -1);
+                long lengthMs = item.optLong("duration", -1) * 1000L;
+                if (id <= 0) continue;
+                long diff = durationMs > 0 && lengthMs > 0 ? Math.abs(lengthMs - durationMs) : 0;
+                if (durationMs > 0 && lengthMs > 0 && diff > 3_500) continue;
+                String itemTitle = normalize(item.optString("title"));
+                JSONObject artistObj = item.optJSONObject("artist");
+                String itemArtist = normalize(artistObj != null ? artistObj.optString("name") : "");
+                if (!itemTitle.equals(wantTitle)) continue;
+                if (!itemArtist.contains(wantArtist) && !wantArtist.contains(itemArtist)) continue;
+                if (diff < bestDiff) {
+                    bestDiff = diff;
+                    bestId = id;
+                }
+            }
+            return bestId;
+        } catch (JSONException ignored) {
+            return -1;
+        }
+    }
+
+    private Optional<String> fetchText(String endpoint, String userAgent, String accept) throws IOException {
+        URL url = new URL(endpoint);
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        connection.setConnectTimeout(8_000);
+        connection.setReadTimeout(8_000);
+        connection.setInstanceFollowRedirects(true);
+        connection.setRequestProperty("Accept", accept);
+        connection.setRequestProperty("User-Agent", userAgent);
+        try {
+            int status = connection.getResponseCode();
+            if (status == HttpURLConnection.HTTP_NOT_FOUND) return Optional.empty();
+            if (status != HttpURLConnection.HTTP_OK) {
+                throw new IOException("Lyrics source returned HTTP " + status);
+            }
+            if (connection.getContentLengthLong() > MAX_BYTES) {
+                throw new IOException("Lyrics response is too large");
+            }
+            try (InputStream input = connection.getInputStream()) {
+                return Optional.of(read(input));
+            }
+        } finally {
+            connection.disconnect();
+        }
     }
 
     private Optional<String> fetchJson(String endpoint, boolean includeKey) throws IOException {

@@ -117,7 +117,8 @@ final class LyricsWebView extends WebView {
 
         @JavascriptInterface public void openLink(String url) {
             Uri uri = Uri.parse(url);
-            if (!"https".equals(uri.getScheme()) || !"lyssna.org".equals(uri.getHost())) return;
+            if (!"https".equals(uri.getScheme())
+                || (!"lyssna.org".equals(uri.getHost()) && !"lrc.red".equals(uri.getHost()))) return;
             main.post(() -> {
                 try {
                     getContext().startActivity(new Intent(Intent.ACTION_VIEW, uri));

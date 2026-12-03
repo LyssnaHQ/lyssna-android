@@ -12,6 +12,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.LruCache;
+import android.view.View;
+import android.view.ViewParent;
 import android.widget.LinearLayout;
 
 import org.json.JSONException;
@@ -111,10 +113,15 @@ public final class InAppLyrics {
         Playing host = state == null || HostPlayback.METHODS == null ? null : HostPlayback.METHODS.read(state);
         Playing platform = sessionPlayback(expectedId);
         if (platform != null && (host == null || expectedId != null || platform.playing() || platform.id().equals(host.id()))) {
-            if ((platform.artwork() == null || !platform.artwork().startsWith("https://"))
-                && host != null && platform.id().equals(host.id()) && host.artwork() != null) {
+            String artwork = platform.artwork();
+            String isrc = platform.isrc();
+            if (host != null && platform.id().equals(host.id())) {
+                if ((artwork == null || !artwork.startsWith("https://")) && host.artwork() != null) artwork = host.artwork();
+                if (isrc == null && host.isrc() != null) isrc = host.isrc();
+            }
+            if (!Objects.equals(artwork, platform.artwork()) || !Objects.equals(isrc, platform.isrc())) {
                 return new Playing(platform.id(), platform.positionMs(), platform.playing(), platform.duration(),
-                    platform.title(), platform.artist(), platform.album(), host.artwork(), platform.controller());
+                    platform.title(), platform.artist(), platform.album(), artwork, isrc, platform.controller());
             }
             return platform;
         }
@@ -143,6 +150,7 @@ public final class InAppLyrics {
                 metadata.getString(MediaMetadata.METADATA_KEY_TITLE), metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
                 metadata.getString(MediaMetadata.METADATA_KEY_ALBUM),
                 artworkUrl(metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)),
+                null,
                 controller);
             if (playing) return current;
             if (paused == null && state.getState() == PlaybackState.STATE_PAUSED) paused = current;
@@ -231,7 +239,7 @@ public final class InAppLyrics {
     private record RecentPlayback(Playing state, long observedAt) {}
 
     private record Playing(String id, long positionMs, boolean playing, long duration, String title,
-                           String artist, String album, String artwork, MediaController controller) {}
+                           String artist, String album, String artwork, String isrc, MediaController controller) {}
 
     private record HostPlayback(Method track, Method position, Method present, Method value, Method uri,
                                 Method duration, Method playing, Method paused, Method metadata) {
@@ -269,7 +277,7 @@ public final class InAppLyrics {
                 Map<?, ?> tags = fields instanceof Map<?, ?> data ? data : Map.of();
                 return new Playing(id, elapsed.longValue(), active, length instanceof Number number ? number.longValue() : 0,
                     tag(tags, "title"), tag(tags, "artist_name"), tag(tags, "album_title"),
-                    artworkUrl(tag(tags, "image_url")), null);
+                    artworkUrl(tag(tags, "image_url")), tag(tags, "isrc"), null);
             } catch (ReflectiveOperationException | IllegalArgumentException ignored) {
                 return null;
             }
@@ -403,6 +411,7 @@ public final class InAppLyrics {
                 requestedTrack = id;
                 catalogue = null;
                 status = "loading";
+                setCardVisible(true);
                 showSong();
             }
             if (id != null && lookup == null && status.equals("loading")) {
@@ -451,6 +460,9 @@ public final class InAppLyrics {
                     if (current == null || !id.equals(current.id())) current = playback(id);
                     if (current != null) {
                         lyrics = client.loadAppleTrackDocument(current.title(), current.artist(), current.duration());
+                        if (lyrics.isEmpty()) {
+                            lyrics = client.loadLrcRedDocument(current.isrc(), current.title(), current.artist(), current.duration());
+                        }
                     }
                 }
                 Optional<String> result = lyrics;
@@ -467,7 +479,32 @@ public final class InAppLyrics {
             lookup = null;
             catalogue = lyrics.orElse(null);
             status = lyrics.isPresent() ? "ready" : emptyStatus;
+            setCardVisible(lyrics.isPresent() || !"missing".equals(emptyStatus));
             showSong();
+        }
+
+        private void setCardVisible(boolean visible) {
+            if (!compact) return;
+            View card = findCardContainer();
+            if (card != null) {
+                int target = visible ? View.VISIBLE : View.GONE;
+                if (card.getVisibility() != target) card.setVisibility(target);
+            }
+        }
+
+        private View findCardContainer() {
+            View lastCompose = null;
+            ViewParent cursor = getParent();
+            while (cursor instanceof View parent) {
+                String name = parent.getClass().getName();
+                if (name.equals("androidx.compose.ui.platform.ComposeView")) {
+                    lastCompose = parent;
+                } else if (name.endsWith("ScrollCardsContainer")) {
+                    return lastCompose;
+                }
+                cursor = parent.getParent();
+            }
+            return lastCompose;
         }
 
         private void player(String action, long value) {
