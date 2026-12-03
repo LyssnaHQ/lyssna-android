@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ChevronDown } from "lucide-react";
+import { MicLoader } from "@desktop/brand";
 import { LyricsPage, TimedLyricsPreview } from "@desktop/components";
 import { emptyState } from "@desktop/state";
 import type { AppState } from "@desktop/state";
@@ -136,8 +137,8 @@ function longestWord(lyrics?: Lyrics): string {
   if (!lyrics) return "";
   let best = "";
   for (const line of lyrics.lines) {
-    // Only measure unbroken Latin/numeric runs; CJK wraps cleanly between characters.
-    const matches = line.text.match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9'’]+/g);
+    // Only measure unbroken Latin/numeric runs (with attached punctuation); CJK wraps between characters.
+    const matches = line.text.match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9'’.,!?;:]+/g);
     if (!matches) continue;
     for (const part of matches) {
       if (part.length > best.length) best = part;
@@ -170,17 +171,19 @@ function AndroidLyrics() {
     const update = () => {
       const scroll = el.querySelector<HTMLElement>(".lyric-scroll");
       const width = scroll ? scroll.clientWidth : el.clientWidth;
+      const cs = scroll ? getComputedStyle(scroll) : undefined;
+      const pad = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : (fullscreen ? 40 : 20);
       const basePx = fullscreen
         ? Math.round(settings.lyric_size * 1.6)
         : Math.max(26, Math.min(34, width * 0.085));
-      // Reserve room for horizontal padding and active-line scale.
-      const available = Math.max(0, width - (fullscreen ? 40 : 20));
+      const available = Math.max(0, width - pad - 12);
       if (!available) return;
-      const measured = measureWordWidth(widestWord, basePx) * 1.04;
+      const measured = measureWordWidth(widestWord, basePx) * 1.08;
       const next = measured > available ? Math.max(16, Math.floor((basePx * available) / measured)) : undefined;
       setFitPx((prev) => (prev !== next ? next : prev));
     };
     update();
+    document.fonts?.ready.then(update);
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
@@ -210,10 +213,16 @@ function AndroidLyrics() {
     }
     player(request);
   };
+  const isLoading = song.status !== "error" && song.status !== "missing" && song.status !== "ready";
   const status = song.status === "error" ? "Couldn’t load Lyssna lyrics"
     : song.status === "missing" || song.status === "ready" ? "No Lyssna lyrics for this track"
     : "Loading Lyssna lyrics…";
-  const placeholder = <div className="android-lyrics-status" role="status">{status}</div>;
+  const placeholder = (
+    <div className="android-lyrics-status" role="status">
+      {isLoading && <MicLoader size={fullscreen ? 56 : 44} />}
+      <span>{status}</span>
+    </div>
+  );
   const track = trackFor(song, clock.duration);
   const effectiveSettings = useMemo(
     () => (fullscreen && fitPx ? { ...settings, lyric_size: Math.max(12, Math.floor(fitPx / 1.6)) } : settings),

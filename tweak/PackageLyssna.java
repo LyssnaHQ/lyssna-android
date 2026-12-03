@@ -48,6 +48,8 @@ final class PackageLyssna {
     private static final String EMBEDDED_PAGE = "Lp/l0f0;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String EMBEDDED_PAGE_ROUTE = "Lp/uph0;";
     private static final String HAS_LYRICS = "Lp/anh0;->a(Lcom/spotify/player/model/ContextTrack;)Z";
+    private static final String SCROLL_CARD_FETCH = "Lp/hff0;->apply(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String HOST_LYRICS_FETCH = "Lp/xth0;->d(Ljava/lang/String;Ljava/lang/String;Lp/cnh0;Ljava/lang/String;)Lio/reactivex/rxjava3/core/Single;";
     private static final String NPV_LYRICS_STATE = "Lp/pc40;->apply(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String LYRICS_ABSENT = "Lp/jkh0;->a:Lp/jkh0;";
     private static final String NPV_CARD_LOADER = "Lp/s6g0;->a(Lp/gk40;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lp/fnn;)Ljava/lang/Object;";
@@ -94,7 +96,7 @@ final class PackageLyssna {
             int embeddedAndGate = patchDex(apk, "classes8.dex", patched);
             int fullscreenAndLoader = patchDex(apk, "classes9.dex", patched);
             int npvState = patchDex(apk, "classes10.dex", patched);
-            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedAndGate != 2 || fullscreenAndLoader != 4 || npvState != 1
+            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 4 || npvState != 1
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -225,9 +227,11 @@ final class PackageLyssna {
                 boolean canvasBind = method.toString().equals(CANVAS_BIND);
                 boolean embeddedPage = method.toString().equals(EMBEDDED_PAGE);
                 boolean hasLyrics = method.toString().equals(HAS_LYRICS);
+                boolean scrollCardFetch = method.toString().equals(SCROLL_CARD_FETCH);
                 boolean npvLyricsState = method.toString().equals(NPV_LYRICS_STATE);
                 boolean npvCardLoader = method.toString().equals(NPV_CARD_LOADER);
                 boolean afterThrowable = false;
+                boolean wrappingScrollCardSingle = false;
                 int failure = 0;
                 int nopRemaining = 0;
                 for (var instruction : original) {
@@ -304,6 +308,21 @@ final class PackageLyssna {
                             hooks++;
                             index++;
                         }
+                    }
+                    if (wrappingScrollCardSingle && instruction.getOpcode() == Opcode.MOVE_RESULT_OBJECT) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        int target = ((OneRegisterInstruction) instruction).getRegisterA();
+                        edit.addInstruction(index + 1, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE, target, 1,
+                            new ImmutableMethodReference(ADDON, "fallbackLyricsSingle",
+                                List.of("Ljava/lang/Object;"), "Ljava/lang/Object;")));
+                        edit.addInstruction(index + 2, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, target));
+                        wrappingScrollCardSingle = false;
+                        hooks++;
+                        index += 2;
+                    }
+                    if (scrollCardFetch && instruction instanceof ReferenceInstruction ref
+                        && ref.getReference().toString().equals(HOST_LYRICS_FETCH)) {
+                        wrappingScrollCardSingle = true;
                     }
                     if (checkingHasLyrics && instruction.getOpcode() == Opcode.MOVE_RESULT) {
                         if (edit == null) edit = new MutableMethodImplementation(implementation);

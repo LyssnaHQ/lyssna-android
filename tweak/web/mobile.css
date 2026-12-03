@@ -68,6 +68,11 @@ body {
 .android-lyrics-status {
   margin: auto;
   padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
   color: #ffffffa6;
   text-align: center;
 }

@@ -84,6 +84,10 @@ public final class InAppLyrics {
         return MissingLyrics.npvCard(trackUri, playbackId);
     }
 
+    public static Object fallbackLyricsSingle(Object single) {
+        return MissingLyrics.fallbackSingle(single);
+    }
+
     public static void mountFullscreen(Activity activity) {
         activity.setContentView(new LyricsPane(activity, false, recentPlayback(), activity::finish));
     }
@@ -107,6 +111,11 @@ public final class InAppLyrics {
         Playing host = state == null || HostPlayback.METHODS == null ? null : HostPlayback.METHODS.read(state);
         Playing platform = sessionPlayback(expectedId);
         if (platform != null && (host == null || expectedId != null || platform.playing() || platform.id().equals(host.id()))) {
+            if ((platform.artwork() == null || !platform.artwork().startsWith("https://"))
+                && host != null && platform.id().equals(host.id()) && host.artwork() != null) {
+                return new Playing(platform.id(), platform.positionMs(), platform.playing(), platform.duration(),
+                    platform.title(), platform.artist(), platform.album(), host.artwork(), platform.controller());
+            }
             return platform;
         }
         return host != null && (expectedId == null || host.id().equals(expectedId)) ? host : null;
@@ -132,7 +141,8 @@ public final class InAppLyrics {
             }
             var current = new Playing(id, position, playing, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION),
                 metadata.getString(MediaMetadata.METADATA_KEY_TITLE), metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
-                metadata.getString(MediaMetadata.METADATA_KEY_ALBUM), metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI),
+                metadata.getString(MediaMetadata.METADATA_KEY_ALBUM),
+                artworkUrl(metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)),
                 controller);
             if (playing) return current;
             if (paused == null && state.getState() == PlaybackState.STATE_PAUSED) paused = current;
@@ -144,6 +154,14 @@ public final class InAppLyrics {
         if (uri == null) return null;
         String id = uri.startsWith(TRACK_PREFIX) ? uri.substring(TRACK_PREFIX.length()) : uri;
         return TRACK_ID.matcher(id).matches() ? id : null;
+    }
+
+    private static String artworkUrl(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        if (raw.startsWith("spotify:image:")) {
+            return "https://i.scdn.co/image/" + raw.substring("spotify:image:".length());
+        }
+        return raw.startsWith("https://") ? raw : null;
     }
 
     private static Field field(Class<?> owner, String name) throws ReflectiveOperationException {
@@ -198,6 +216,16 @@ public final class InAppLyrics {
                 }
             }
         }
+
+        private static Object fallbackSingle(Object single) {
+            if (single == null || EMPTY == null) return single;
+            try {
+                return single.getClass().getMethod("onErrorReturnItem", Object.class).invoke(single, EMPTY);
+            } catch (ReflectiveOperationException error) {
+                android.util.Log.w("LyssnaLyrics", "Could not attach fallback lyrics to scroll card loader", error);
+                return single;
+            }
+        }
     }
 
     private record RecentPlayback(Playing state, long observedAt) {}
@@ -240,7 +268,8 @@ public final class InAppLyrics {
                 Object fields = metadata.invoke(currentTrack);
                 Map<?, ?> tags = fields instanceof Map<?, ?> data ? data : Map.of();
                 return new Playing(id, elapsed.longValue(), active, length instanceof Number number ? number.longValue() : 0,
-                    tag(tags, "title"), tag(tags, "artist_name"), tag(tags, "album_title"), null, null);
+                    tag(tags, "title"), tag(tags, "artist_name"), tag(tags, "album_title"),
+                    artworkUrl(tag(tags, "image_url")), null);
             } catch (ReflectiveOperationException | IllegalArgumentException ignored) {
                 return null;
             }
