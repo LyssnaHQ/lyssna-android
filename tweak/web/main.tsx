@@ -67,6 +67,17 @@ const settings = {
   lyrics_snowfall: false,
 };
 
+function normalizeWordSpacing(words: Word[]): Word[] {
+  let pending = "";
+  return words.map((item, index) => {
+    const leading = pending + item.text;
+    const match = leading.match(/(\s+)$/u);
+    pending = index < words.length - 1 && match ? match[1] : "";
+    const text = match ? leading.slice(0, -match[1].length) : leading;
+    return { ...item, text };
+  });
+}
+
 function timingShift(offset: number) {
   const adjust = (time: number) => Math.max(0, time + offset);
   const word = (item: Word): Word => ({ ...item, start_ms: adjust(item.start_ms), end_ms: adjust(item.end_ms) });
@@ -74,8 +85,8 @@ function timingShift(offset: number) {
     ...item,
     start_ms: adjust(item.start_ms),
     end_ms: adjust(item.end_ms),
-    words: item.words.map(word),
-    romanization_words: item.romanization_words?.map(word),
+    words: normalizeWordSpacing(item.words.map(word)),
+    romanization_words: item.romanization_words && normalizeWordSpacing(item.romanization_words.map(word)),
     reading: item.reading && line(item.reading),
   });
   return line;
