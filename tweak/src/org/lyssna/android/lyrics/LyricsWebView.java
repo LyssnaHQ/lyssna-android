@@ -153,9 +153,9 @@ final class LyricsWebView extends WebView {
         if (ready) send("lyssnaOpen", transport);
     }
 
-    /** Lays the page out over the player, ready for enter(). */
-    void place(String places) {
-        if (ready) send("lyssnaPlace", places);
+    /** Lays the page out over the player and reports the player command "placed", ready for enter(). */
+    void place(String places, int width) {
+        if (ready) send("lyssnaPlace", places + "," + width / getResources().getDisplayMetrics().density);
     }
 
     void enter() {

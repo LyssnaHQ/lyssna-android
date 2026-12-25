@@ -15,7 +15,8 @@ import java.lang.ref.WeakReference;
 
 /** Fullscreen lyrics over the player. Spotify's own page shows an empty screen while it loads. Use from the main thread. */
 final class LyricsWindow extends Dialog {
-    private static final long LONGEST_WAIT_MS = 250;
+    private static final long LONGEST_LOAD_MS = 250;
+    private static final long LONGEST_WAIT_MS = 800;
     private static final long FADE_MS = 230;
     private static final long LONGEST_LEAVE_MS = 600;
     private static LyricsWindow showing;
@@ -98,6 +99,9 @@ final class LyricsWindow extends Dialog {
         // Nearly clear rather than hidden, so the page draws before it fades in.
         pane.setAlpha(0.01f);
         setContentView(pane, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pane.postDelayed(() -> {
+            if (!pane.ready()) enter();
+        }, LONGEST_LOAD_MS);
         pane.postDelayed(this::enter, LONGEST_WAIT_MS);
     }
 
@@ -144,9 +148,13 @@ final class LyricsWindow extends Dialog {
     }
 
     private void enter() {
-        if (entered || leaving) return;
+        if (leaving) return;
+        if (entered) {
+            pane.enter();
+            return;
+        }
         entered = true;
-        if (pane.ready()) {
+        if (pane.placed()) {
             pane.setAlpha(1);
             player.hide();
             pane.enter();

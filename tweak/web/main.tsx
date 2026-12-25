@@ -76,7 +76,7 @@ declare global {
     /** A page kept loaded out of sight is now on screen. */
     lyssnaOpen?: (transport: Transport) => void;
     /** Waits, laid out over the player, for lyssnaEnter. */
-    lyssnaPlace?: (places: Places) => void;
+    lyssnaPlace?: (places: Places, width: number) => void;
     lyssnaEnter?: () => void;
     lyssnaLeave?: (places: Places) => void;
     lyssnaControls?: (controls: Controls) => void;
@@ -302,7 +302,7 @@ function AndroidLyrics() {
       setClock((prev) => ({ ...next, at: Date.now(), revision: prev.revision + 1 }));
       setOpened((count) => count + 1);
     });
-    window.lyssnaPlace = holdEntrance;
+    window.lyssnaPlace = (places, width) => holdEntrance(places, width, () => window.LyssnaAndroid?.player("placed", 0));
     window.lyssnaEnter = enter;
     window.lyssnaLeave = (places) => leave(places, () => window.LyssnaAndroid?.player("left", 0));
     window.lyssnaControls = setControls;

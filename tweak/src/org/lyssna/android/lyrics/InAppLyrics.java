@@ -590,6 +590,7 @@ public final class InAppLyrics {
         private String places;
         private PlayerExtras extras;
         private boolean covered;
+        private boolean placed;
 
         private LyricsPane(Context context, boolean compact, Playing initial, Runnable close) {
             super(context);
@@ -629,8 +630,7 @@ public final class InAppLyrics {
                 return;
             }
             view.open();
-            if (places != null) view.place(places);
-            if (drawn != null) view.whenDrawn(drawn);
+            if (places != null) view.place(places, LyricsWindow.player().getWindow().getDecorView().getWidth());
         }
 
         @Override protected void onDetachedFromWindow() {
@@ -724,6 +724,11 @@ public final class InAppLyrics {
         /** Whether the page can animate itself in and out. */
         boolean ready() {
             return view != null && view.ready();
+        }
+
+        /** Whether the page has its full size and is waiting to enter. */
+        boolean placed() {
+            return placed;
         }
 
         void enter() {
@@ -869,6 +874,12 @@ public final class InAppLyrics {
         }
 
         private void player(String action, long value) {
+            if (action.equals("placed")) {
+                if (view == null) return;
+                placed = true;
+                view.whenDrawn(drawn);
+                return;
+            }
             if (action.equals("left")) {
                 if (left != null) left.run();
                 return;
