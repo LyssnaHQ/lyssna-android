@@ -44,7 +44,7 @@ public final class LyssnaSettingsActivity extends Activity {
         try {
             var intent = new Intent(Intent.ACTION_VIEW).setClass(context, LyssnaSettingsActivity.class);
             shortcuts.pushDynamicShortcut(new ShortcutInfo.Builder(context, "lyssna_settings")
-                .setShortLabel("Lyssna settings")
+                .setShortLabel("Lyssna Settings")
                 .setIcon(Icon.createWithResource(context, context.getApplicationInfo().icon))
                 .setIntent(intent)
                 .build());
@@ -69,6 +69,7 @@ public final class LyssnaSettingsActivity extends Activity {
         getWindow().setStatusBarColor(0);
         getWindow().setNavigationBarColor(0);
         view = new LyricsWebView(this, "settings", (command, value) -> {}, this::finish);
+        view.whenGone(this::recreate);
         content.addView(view, new FrameLayout.LayoutParams(-1, -1));
         setContentView(content);
         if (Build.VERSION.SDK_INT >= 33) {

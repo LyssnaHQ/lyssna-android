@@ -18,7 +18,7 @@ The player and the fullscreen lyrics use Lyssna's synced lyrics and contributor 
 
 ## Settings
 
-Open settings from the ⋯ button on the fullscreen lyrics, or hold the Lyssna icon on the home screen and choose **Lyssna settings**.
+Open settings from **Lyssna Settings** in the side menu (tap your picture), from the ⋯ button on the fullscreen lyrics, or by holding the Lyssna icon on the home screen. **Check for updates** in the side menu brings back an update you dismissed.
 
 - **Appearance:** background, artwork, credits, font, size, letter case, duet layout, Highlighter, Space Gravity, Lyric pulse, translations, romanization, snowfall and animator presets.
 - **Timing:** scrolling, word timing estimates, and a delay for all songs or the current one.

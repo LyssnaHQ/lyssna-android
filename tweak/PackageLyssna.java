@@ -9,6 +9,7 @@ import org.jf.dexlib2.builder.MutableMethodImplementation;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction10x;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction11n;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction11x;
+import org.jf.dexlib2.builder.instruction.BuilderInstruction21t;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction3rc;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction51l;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction35c;
@@ -33,6 +34,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /** Packages Lyssna into the supported Android host build. */
@@ -74,9 +77,20 @@ final class PackageLyssna {
     private static final String PLAYER_STATE = "Lcom/spotify/player/model/PlayerState;";
     private static final String LYRICS_STATE_MAPPER = "Lp/kq0;";
     private static final String NOW_PLAYING_LYRICS = "Lp/s6g0;";
+    private static final String SIDE_MENU = "Lp/q5c1;-><init>(Lp/ct90;Lp/p950;Lp/y6c1;Lp/zgo0;Lp/dpr;Ljava/util/List;)V";
+    private static final String FOLLOW_LINK = "Lp/crs1;->k(Lp/ukq0;Ljava/lang/String;Lp/h9y;Landroid/os/Bundle;)V";
+    private static final String MENU = "Lorg/lyssna/android/lyrics/LyssnaMenu;";
     private static final String ADDON = "Lorg/lyssna/android/lyrics/InAppLyrics;";
     private static final String SETTINGS_ACTIVITY = "org.lyssna.android.lyrics.LyssnaSettingsActivity";
     private static final String STARTUP = "org.lyssna.android.lyrics.LyssnaStartup";
+    private static final Map<String, String> STRINGS = new TreeMap<>(Map.of(
+        "lyssna_instrumental", "Instrumental",
+        "lyssna_settings", "Lyssna Settings",
+        "lyssna_check", "Check for updates",
+        "lyssna_checking", "Checking for updates…",
+        "lyssna_check_failed", "Couldn’t check for updates",
+        "lyssna_current", "Lyssna is up to date",
+        "lyssna_update", "Update Lyssna"));
     private static final String ICON = "res/drawable-nodpi/lyssna_mark.png";
     private static final Pattern SIGNATURE_FILE = Pattern.compile("META-INF/(?:MANIFEST\\.MF|[^/]+\\.(?:SF|RSA|DSA|EC))");
 
@@ -91,16 +105,16 @@ final class PackageLyssna {
                 throw new IOException("Expected the Spotify 9.2.4.2659 Android build");
             }
 
-            int instrumental = brand(apk, Path.of(args[2]), Path.of(args[3]));
+            String fields = brand(apk, Path.of(args[2]), Path.of(args[3]));
             Files.writeString(Path.of(args[4]), """
                 package org.lyssna.android.lyrics;
 
                 public final class R {
                     public static final class string {
-                        public static int lyssna_instrumental = 0x%08x;
+                %s
                     }
                 }
-                """.formatted(instrumental));
+                """.formatted(fields));
 
             // The second pass receives the compiled lyrics module and the resource fields.
             var payload = Path.of(args[5]);
@@ -115,8 +129,8 @@ final class PackageLyssna {
             int embeddedAndGate = patchDex(apk, "classes8.dex", patched);
             int fullscreenAndLoader = patchDex(apk, "classes9.dex", patched);
             int npvState = patchDex(apk, "classes10.dex", patched);
-            int artistPhoto = patchDex(apk, "classes11.dex", patched);
-            if (playback != 5 || mapperAndCard != 7 || cardList != 2 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 4 || npvState != 1 || artistCard != 1 || artistPhoto != 2
+            int artistPhotoAndLinks = patchDex(apk, "classes11.dex", patched);
+            if (playback != 5 || mapperAndCard != 7 || cardList != 2 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 5 || npvState != 1 || artistCard != 1 || artistPhotoAndLinks != 3
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -137,14 +151,19 @@ final class PackageLyssna {
         }
     }
 
-    private static int brand(ApkModule apk, Path icon, Path license) throws IOException {
+    /** Returns the Java fields for the added strings. */
+    private static String brand(ApkModule apk, Path icon, Path license) throws IOException {
         var manifest = apk.getAndroidManifest();
         var table = apk.getTableBlock();
         var appPackage = table.pickOne(0x7f);
         var mark = appPackage.getOrCreate("nodpi", "drawable", "lyssna_mark");
         mark.setValueAsString(ICON);
-        var label = appPackage.getOrCreate("", "string", "lyssna_instrumental");
-        label.setValueAsString("Instrumental");
+        var fields = new StringBuilder();
+        STRINGS.forEach((name, text) -> {
+            var label = appPackage.getOrCreate("", "string", name);
+            label.setValueAsString(text);
+            fields.append("public static int %s = 0x%08x;\n".formatted(name, label.getResourceId()));
+        });
         renameStringResource(table, 0x7f1223c6, LYSSNA_PACKAGE + ".partnerai");
         renameStringResource(table, 0x7f121b3e, LYSSNA_PACKAGE + ".mediaapi");
         table.refreshFull();
@@ -179,13 +198,13 @@ final class PackageLyssna {
         apk.keepManifestChanges();
         addFile(apk, ICON, Files.readAllBytes(icon));
         addFile(apk, "assets/lyssna_icon_license.txt", Files.readAllBytes(license));
-        return label.getResourceId();
+        return fields.toString();
     }
 
     private static void addSettingsActivity(ResXmlElement application) {
         var activity = application.newElement("activity");
         activity.getOrCreateAndroidAttribute("name", 0x01010003).setValueAsString(SETTINGS_ACTIVITY);
-        activity.getOrCreateAndroidAttribute("label", 0x01010001).setValueAsString("Lyssna settings");
+        activity.getOrCreateAndroidAttribute("label", 0x01010001).setValueAsString("Lyssna Settings");
         activity.getOrCreateAndroidAttribute("exported", 0x01010010).setValueAsBoolean(false);
         var configuration = activity.getOrCreateAndroidAttribute("configChanges", 0x0101001f);
         configuration.setValueType(ValueType.HEX);
@@ -355,6 +374,28 @@ final class PackageLyssna {
                 boolean readingCardTitle = false;
                 int failure = 0;
                 int nopRemaining = 0;
+                if (method.toString().equals(SIDE_MENU)) {
+                    edit = new MutableMethodImplementation(implementation);
+                    int providers = implementation.getRegisterCount() - 1;
+                    edit.addInstruction(0, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE, providers, 1,
+                        new ImmutableMethodReference(MENU, "withRows", List.of("Ljava/util/List;"), "Ljava/util/List;")));
+                    edit.addInstruction(1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, providers));
+                    hooks++;
+                    index = 2;
+                }
+                if (method.toString().equals(FOLLOW_LINK)) {
+                    edit = new MutableMethodImplementation(implementation);
+                    var rest = edit.newLabelForIndex(0);
+                    // The link is the second of four parameters.
+                    edit.addInstruction(0, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,
+                        implementation.getRegisterCount() - 3, 1,
+                        new ImmutableMethodReference(MENU, "opens", List.of("Ljava/lang/String;"), "Z")));
+                    edit.addInstruction(1, new BuilderInstruction11x(Opcode.MOVE_RESULT, 0));
+                    edit.addInstruction(2, new BuilderInstruction21t(Opcode.IF_EQZ, 0, rest));
+                    edit.addInstruction(3, new BuilderInstruction10x(Opcode.RETURN_VOID));
+                    hooks++;
+                    index = 4;
+                }
                 for (var instruction : original) {
                     if (nopRemaining > 0) {
                         edit.replaceInstruction(index, new BuilderInstruction10x(Opcode.NOP));

@@ -46,9 +46,10 @@ final class LyssnaUpdates {
 
     private static final String TAG = "LyssnaUpdates";
     private static final String INSTALLED = "org.lyssna.android.UPDATE_RESULT";
-    private static final String HOME = "com.spotify.music.MainActivity";
+    private static final String HOME = "com.spotify.music.SpotifyMainActivity";
     private static final long CHECK_EVERY_MS = 6 * 60 * 60 * 1000L;
     private static final long FIRST_CHECK_MS = 4_000;
+    private static final long ANSWER_MS = 6_000;
     private static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor(
@@ -56,6 +57,8 @@ final class LyssnaUpdates {
     private static final Map<String, byte[]> IMAGES = new ConcurrentHashMap<>();
 
     private static WeakReference<Activity> front = new WeakReference<>(null);
+    /** Android's question about installing, kept while no screen can show it. */
+    private static Intent question;
     private static volatile UpdateManifest release;
     /** The release's signed text, kept so its notes can be shown again once it is installed. */
     private static byte[] signed;
@@ -65,6 +68,9 @@ final class LyssnaUpdates {
     private static long checkedAt;
     private static boolean justUpdated;
     private static boolean started;
+    /** The listener asked from the side menu and is waiting to hear back. */
+    private static boolean asked;
+    private static int answer;
     private static volatile boolean cancelled;
 
     private LyssnaUpdates() {
@@ -78,6 +84,11 @@ final class LyssnaUpdates {
     static void resumed(Activity activity) {
         front = new WeakReference<>(activity);
         if (!supported()) return;
+        if (question != null) {
+            Intent waiting = question;
+            question = null;
+            open(waiting);
+        }
         if (!started) {
             started = true;
             noticeUpdate(activity);
@@ -92,6 +103,29 @@ final class LyssnaUpdates {
 
     static UpdateManifest release() {
         return release;
+    }
+
+    /** The screen in use, or null. */
+    static Activity front() {
+        return front.get();
+    }
+
+    /** Shows the waiting release, or looks for one and shows it when found. */
+    static void ask() {
+        if (waiting()) {
+            UpdateSheet.open(front.get());
+            return;
+        }
+        Activity activity = front.get();
+        if (activity == null) return;
+        asked = true;
+        check(activity);
+    }
+
+    static int menuTitle() {
+        if (waiting()) return R.string.lyssna_update;
+        if (asked) return R.string.lyssna_checking;
+        return answer != 0 ? answer : R.string.lyssna_check;
     }
 
     static boolean justUpdated() {
@@ -131,10 +165,13 @@ final class LyssnaUpdates {
                         release = found;
                         signed = envelope;
                         justUpdated = false;
+                    } else if (waiting()) {
+                        release = null;
                     }
                     move(newer ? Phase.AVAILABLE : Phase.CURRENT);
                     if (!newer) clean(app);
                     showBanner();
+                    answered(R.string.lyssna_current);
                 });
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Could not check for updates", error);
@@ -223,6 +260,21 @@ final class LyssnaUpdates {
         if (checkedAt == 0 || SystemClock.elapsedRealtime() - checkedAt >= CHECK_EVERY_MS) check(activity);
     }
 
+    private static void answered(int without) {
+        if (!asked) return;
+        asked = false;
+        if (waiting()) {
+            UpdateSheet.open(front.get());
+        } else {
+            answer = without;
+            MAIN.postDelayed(() -> {
+                answer = 0;
+                LyssnaMenu.updateChanged();
+            }, ANSWER_MS);
+        }
+        LyssnaMenu.updateChanged();
+    }
+
     /** Reads what came with the version that is now running, the first time it starts. */
     private static void noticeUpdate(Context context) {
         SharedPreferences store = store(context);
@@ -257,12 +309,14 @@ final class LyssnaUpdates {
     private static void move(Phase next) {
         phase = next;
         LyssnaPreferences.updateChanged();
+        LyssnaMenu.updateChanged();
     }
 
     private static void fail(Phase next, String message) {
         MAIN.post(() -> {
             problem = message;
             move(next == Phase.IDLE && waiting() ? Phase.AVAILABLE : next);
+            answered(R.string.lyssna_check_failed);
         });
     }
 
@@ -316,30 +370,34 @@ final class LyssnaUpdates {
             parameters.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         }
         int id = installer.createSession(parameters);
+        BroadcastReceiver result = null;
         try (PackageInstaller.Session session = installer.openSession(id)) {
             try (InputStream input = new FileInputStream(file);
                  OutputStream output = session.openWrite("lyssna", 0, file.length())) {
                 input.transferTo(output);
                 session.fsync(output);
             }
-            listen(app);
+            result = listen(app);
             var intent = new Intent(INSTALLED).setPackage(app.getPackageName());
             // Android adds the result to this intent, so it has to stay mutable.
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             session.commit(PendingIntent.getBroadcast(app, id, intent, flags).getIntentSender());
         } catch (IOException | RuntimeException error) {
+            if (result != null) app.unregisterReceiver(result);
             installer.abandonSession(id);
             throw error;
         }
     }
 
-    private static void listen(Context app) {
+    private static BroadcastReceiver listen(Context app) {
         var receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent result) {
                 int status = result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                 if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                     Intent ask = result.getParcelableExtra(Intent.EXTRA_INTENT);
-                    if (ask != null) open(ask);
+                    if (ask == null) return;
+                    if (front.get() == null) question = ask;
+                    else open(ask);
                     return;
                 }
                 app.unregisterReceiver(this);
@@ -354,6 +412,7 @@ final class LyssnaUpdates {
         var filter = new IntentFilter(INSTALLED);
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
         else app.registerReceiver(receiver, filter);
+        return receiver;
     }
 
     private static byte[] fetch(String path, int limit) throws IOException {
