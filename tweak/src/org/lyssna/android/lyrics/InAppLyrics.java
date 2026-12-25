@@ -542,8 +542,9 @@ public final class InAppLyrics {
         private static final int TOP_BLEED = 28;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
-        private final LyricsWebView view;
         private final boolean compact;
+        private final Runnable close;
+        private LyricsWebView view;
         private String trackHint;
         private String requestedTrack;
         private String requestedKey;
@@ -563,24 +564,32 @@ public final class InAppLyrics {
             super(context);
             this.compact = compact;
             transport = initial;
-            if (!compact) setBackgroundColor(0xff121212);
-            view = new LyricsWebView(context, compact ? "npv" : "fullscreen", this::player, close);
-            var layout = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
-            if (compact) {
-                // The card insets its content; reach past it so glow is not cut off. Match --card-inset and --lyric-top-bleed.
-                layout.setMargins(-dp(CARD_INSET), -dp(TOP_BLEED), -dp(CARD_INSET), 0);
-                setClipChildren(false);
-                setClipToPadding(false);
+            this.close = close;
+            if (!compact) {
+                setBackgroundColor(0xff121212);
+                return;
             }
+            view = new LyricsWebView(context, "npv", this::player, close);
+            var layout = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+            // The card insets its content; reach past it so glow is not cut off. Match --card-inset and --lyric-top-bleed.
+            layout.setMargins(-dp(CARD_INSET), -dp(TOP_BLEED), -dp(CARD_INSET), 0);
+            setClipChildren(false);
+            setClipToPadding(false);
             addView(view, layout);
         }
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            if (!compact) {
+                view = FullscreenPage.take(getContext(), this::player, close);
+                addView(view, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+                requestedKey = null;
+            }
             view.onResume();
             if (compact && getParent() instanceof ViewGroup holder) holder.setClipChildren(false);
             LyssnaSettingsActivity.addShortcut(getContext());
             poll();
+            if (!compact) view.open();
         }
 
         @Override protected void onDetachedFromWindow() {
@@ -589,7 +598,13 @@ public final class InAppLyrics {
                 lookup.cancel(true);
                 lookup = null;
             }
-            view.onPause();
+            if (compact) {
+                view.onPause();
+            } else {
+                removeView(view);
+                FullscreenPage.giveBack(view);
+                view = null;
+            }
             super.onDetachedFromWindow();
         }
 
@@ -626,11 +641,14 @@ public final class InAppLyrics {
                 lookup = null;
                 requestedTrack = id;
                 requestedKey = key;
-                catalogue = null;
-                status = "loading";
+                Answer known = id == null ? null : CATALOGUE.get(key);
+                boolean answered = known != null && known.fresh();
+                catalogue = answered ? known.lyrics().orElse(null) : null;
+                status = !answered ? "loading" : catalogue != null ? "ready" : "missing";
                 retryAt = 0;
                 retries = 0;
-                setCardVisible(true);
+                if (compact && answered) CardTitle.set(isLyssnaSource(catalogue));
+                setCardVisible(!status.equals("missing"));
                 showSong();
             }
             boolean due = retryAt == 0 ? status.equals("loading") : SystemClock.elapsedRealtime() >= retryAt;
@@ -645,6 +663,9 @@ public final class InAppLyrics {
             if (compact && cardHidden != LyssnaPreferences.hidesCard(getContext())) setCardVisible(cardWanted);
             if (transport != null && transport.id().equals(id)) {
                 view.setPlayback(transport.positionMs(), transport.playing(), transport.duration());
+            }
+            if (compact && view.ready() && !status.equals("loading") && getWindowVisibility() == VISIBLE) {
+                FullscreenPage.prepare(this, view.song());
             }
             main.postDelayed(poll, 125);
         }

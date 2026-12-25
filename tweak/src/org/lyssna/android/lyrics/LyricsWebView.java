@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.ViewParent;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -31,6 +32,8 @@ final class LyricsWebView extends WebView {
     private static final String PREFIX = "/lyssna-web/";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final boolean compact;
+    private BiConsumer<String, Long> player;
+    private Runnable close;
     private boolean ready;
     private JSONObject song;
     private String transport = "{}";
@@ -38,6 +41,7 @@ final class LyricsWebView extends WebView {
     LyricsWebView(Context context, String mode, BiConsumer<String, Long> player, Runnable close) {
         super(context);
         compact = "npv".equals(mode);
+        connect(player, close);
         LyssnaPreferences.watch(this);
         setBackgroundColor(Color.TRANSPARENT);
         setVerticalScrollBarEnabled(false);
@@ -74,8 +78,12 @@ final class LyricsWebView extends WebView {
                 }
                 return emptyResponse();
             }
+
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                return FullscreenPage.discard(LyricsWebView.this);
+            }
         });
-        addJavascriptInterface(new Native(player, close), "LyssnaAndroid");
+        addJavascriptInterface(new Native(), "LyssnaAndroid");
         loadUrl("https://" + DOMAIN + PREFIX + "index.html?mode=" + mode);
     }
 
@@ -98,7 +106,26 @@ final class LyricsWebView extends WebView {
         return super.onTouchEvent(event);
     }
 
+    void connect(BiConsumer<String, Long> player, Runnable close) {
+        this.player = player;
+        this.close = close;
+    }
+
+    boolean ready() {
+        return ready;
+    }
+
+    JSONObject song() {
+        return song;
+    }
+
+    /** Starts a page that was waiting out of sight at the current line, as a new page would. */
+    void open() {
+        if (ready) send("lyssnaOpen", transport);
+    }
+
     void setSong(JSONObject song) {
+        if (song == this.song || this.song != null && song.toString().equals(this.song.toString())) return;
         this.song = song;
         if (ready) send("lyssnaSong", song.toString());
     }
@@ -125,17 +152,10 @@ final class LyricsWebView extends WebView {
     }
 
     public final class Native {
-        private final BiConsumer<String, Long> player;
-        private final Runnable close;
-
-        Native(BiConsumer<String, Long> player, Runnable close) {
-            this.player = player;
-            this.close = close;
-        }
-
         @JavascriptInterface public void ready() {
             main.post(() -> {
                 ready = true;
+                if (!isAttachedToWindow()) onPause();
                 if (song != null) send("lyssnaSong", song.toString());
                 if (!"{}".equals(transport)) send("lyssnaTransport", transport);
             });
@@ -146,7 +166,7 @@ final class LyricsWebView extends WebView {
         }
 
         @JavascriptInterface public void close() {
-            main.post(close);
+            main.post(() -> close.run());
         }
 
         @JavascriptInterface public String preferences() {

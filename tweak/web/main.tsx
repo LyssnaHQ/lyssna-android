@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { ChevronDown, Settings as Gear } from "lucide-react";
 import { useBackgroundBrightness } from "@desktop/ambience";
@@ -67,6 +68,8 @@ declare global {
     LyssnaAndroid?: AndroidHost;
     lyssnaSong?: (song: Song) => void;
     lyssnaTransport?: (transport: Transport) => void;
+    /** A page kept loaded out of sight is now on screen. */
+    lyssnaOpen?: (transport: Transport) => void;
     lyssnaPreferences?: (saved: unknown) => void;
     lyssnaImport?: (text: string, error?: string) => void;
     lyssnaExported?: (notice: string) => void;
@@ -201,6 +204,7 @@ function AndroidLyrics() {
   const [song, setSong] = useState<Song>({});
   const [lyrics, setLyrics] = useState<Lyrics>();
   const [clock, setClock] = useState({ position: 0, duration: 0, playing: false, at: Date.now(), revision: 0 });
+  const [opened, setOpened] = useState(0);
   const [saved, setSaved] = useState(() => stored().saved);
   const settings = useMemo(() => forPhone(withDefaults(saved)), [saved]);
   const text = useMemo(
@@ -257,7 +261,7 @@ function AndroidLyrics() {
       rows.disconnect();
       observer.disconnect();
     };
-  }, [lyrics, settings]);
+  }, [lyrics, settings, opened]);
   useEffect(() => {
     window.lyssnaSong = (song) => {
       setSong(song);
@@ -275,11 +279,16 @@ function AndroidLyrics() {
         }
         return { ...next, at: now, revision: prev.revision + (jumped ? 1 : 0) };
       });
+    window.lyssnaOpen = (next) => flushSync(() => {
+      setClock((prev) => ({ ...next, at: Date.now(), revision: prev.revision + 1 }));
+      setOpened((count) => count + 1);
+    });
     window.lyssnaPreferences = (next) => setSaved(clean(next));
     window.LyssnaAndroid?.ready();
     return () => {
       delete window.lyssnaSong;
       delete window.lyssnaTransport;
+      delete window.lyssnaOpen;
       delete window.lyssnaPreferences;
     };
   }, []);
@@ -325,6 +334,7 @@ function AndroidLyrics() {
   if (fullscreen) {
     content = (
       <LyricsPage
+        key={opened}
         state={state}
         onPlayer={handlePlayer}
         onAlbum={() => {}}
