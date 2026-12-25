@@ -153,6 +153,11 @@ body {
   --lyric-size: var(--android-npv-lyric-size, clamp(26px, 8.5cqw, 34px));
 }
 
+/* Songs start under the title, just clear of the top fade, instead of halfway down. */
+.android-lyrics.immersive .lyric-spacer {
+  height: 10%;
+}
+
 /* Lines outside the screen skip their blur, which costs a layer each. Browsing already shows every line sharp. */
 .android-lyrics .lyric-line[data-far],
 .android-lyrics .lyrics-display[data-following="false"] > .lyric-scroll > .lyric-line {
