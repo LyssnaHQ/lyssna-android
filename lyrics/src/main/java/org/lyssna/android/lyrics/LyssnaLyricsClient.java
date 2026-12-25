@@ -351,6 +351,58 @@ public final class LyssnaLyricsClient {
         return Optional.empty();
     }
 
+    /** Sends an account request with this app's key and install. Any answer returns, refusals too. */
+    public LyssnaSession.Answer send(String method, String path, JSONObject body, String token, String etag)
+        throws IOException {
+        for (int attempt = 0; ; attempt++) {
+            String install = installHeader();
+            if (install == null) throw new IOException("This install is not registered with Lyssna yet");
+            var connection = (HttpURLConnection) new URL(API + path).openConnection();
+            connection.setRequestMethod(method);
+            connection.setConnectTimeout(10_000);
+            connection.setReadTimeout(20_000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", "Lyssna-Android/0.1");
+            connection.setRequestProperty("Lyssna-Key", apiKey);
+            connection.setRequestProperty("Lyssna-Install", install);
+            if (token != null) connection.setRequestProperty("Authorization", "Bearer " + token);
+            if (etag != null && !etag.isEmpty()) connection.setRequestProperty("If-None-Match", etag);
+            try {
+                if (body != null) {
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty("Content-Type", "application/json");
+                    try (OutputStream out = connection.getOutputStream()) {
+                        out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+                int status = connection.getResponseCode();
+                String text = "";
+                try (InputStream input = status >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
+                    if (input != null) text = read(input);
+                }
+                JSONObject answer;
+                try {
+                    answer = new JSONObject(text);
+                } catch (JSONException error) {
+                    if (status == HttpURLConnection.HTTP_OK) throw new IOException("Invalid answer from Lyssna", error);
+                    answer = new JSONObject();
+                }
+                String tag = connection.getHeaderField("ETag");
+                var result = new LyssnaSession.Answer(status, answer,
+                    tag == null ? "" : tag.startsWith("W/") ? tag.substring(2) : tag);
+                if (status == HttpURLConnection.HTTP_UNAUTHORIZED && attempt == 0 && "install_required".equals(result.code())) {
+                    forgetInstall();
+                    continue;
+                }
+                return result;
+            } finally {
+                connection.disconnect();
+            }
+        }
+    }
+
     private boolean isPublishableKey() {
         return apiKey != null && apiKey.startsWith("lk_pub_");
     }
