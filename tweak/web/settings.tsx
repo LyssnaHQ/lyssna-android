@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Activity, ALargeSmall, AlignRight, ArrowLeft, ArrowLeftRight, AudioLines, Blend, Bookmark, BookA, Captions, CaseSensitive,
-  CircleCheck, Clock, Disc3, Download, Droplets, Expand, FastForward, FileDown, FlipHorizontal2, Gauge, Gift, GripVertical,
-  Heading, Highlighter, Image, Languages, Layers, ListFilter, LocateFixed, Maximize, MicVocal, Moon, MoveHorizontal,
+  AudioWaveform, CircleCheck, Clock, Disc3, Download, Droplets, Expand, FastForward, FileDown, FlipHorizontal2, Gauge, Gift, GripVertical,
+  Heading, Highlighter, History, Image, Languages, Layers, ListFilter, LocateFixed, Maximize, MicVocal, Moon, MoveHorizontal,
   MoveVertical, Music, Orbit, Palette, PanelRight, PenLine, RefreshCw, RotateCcw, Rows3, ScanText, Scissors, ScrollText,
   SlidersHorizontal, Snowflake, Sparkles, Spline, Sun, Timer, Trash2, Type, Upload, WandSparkles, Waves, Zap, type LucideIcon,
 } from "lucide-react";
@@ -13,18 +13,18 @@ import {
 import { Logo } from "@desktop/brand";
 import { MARKER_COLOURS } from "@desktop/highlighter";
 import { Toggle } from "@desktop/setting-row";
-import { WORD_FILTERS } from "@desktop/word-filter";
-import { LyricSample } from "./lyric-sample";
+import { WORD_FILTERS, type WordFilter } from "@desktop/word-filter";
+import { LyricSample, SampleSong, SAMPLE_COVER } from "./lyric-sample";
 import {
   clean, DEFAULTS, DESKTOP_SIZE, FONTS, readTransfer, SOURCES, withDefaults, writeTransfer, type Settings,
 } from "./preferences";
-import { Action, Choice, Link, Range, RowIcon, RowText, Section, Switch } from "./settings-controls";
+import { Action, Centred, Choice, Link, Picks, Range, RowIcon, RowText, Section, Switch } from "./settings-controls";
 import { useUpdate, type UpdateState } from "./update";
 import "./settings.css";
 
 type Saved = Partial<Settings>;
 type Page = "appearance" | "animator" | "timing" | "sources" | "declutter" | "transfer" | "updates";
-export type Playing = { uri: string; title: string };
+export type Playing = { uri: string; title: string; artist?: string; artwork?: string };
 type PageProps = { settings: Settings; change: (patch: Saved) => void };
 
 const TITLES: Record<Page, string> = {
@@ -42,6 +42,14 @@ const go = (page: Page) => { location.hash = page; };
 const BACKGROUNDS = [
   ["animated", "Animated"], ["static", "Soft"], ["cover", "Cover"], ["color", "Color wash"], ["none", "Black"],
 ] as const;
+
+const CASES: Record<WordFilter, [sample: string, name: string]> = {
+  off: ["Aa", "Off"],
+  sentence: ["A.", "Sentence"],
+  gibberish: ["?!", "Gibberish"],
+  lower: ["aa", "Lowercase"],
+  upper: ["AA", "Uppercase"],
+};
 
 const percent = (value: number) => `${Math.round(value)}%`;
 const seconds = (value: number) => `${value > 0 ? "+" : ""}${(value / 1000).toFixed(2)} s`;
@@ -142,7 +150,9 @@ function Appearance({ settings, change }: PageProps) {
           onChange={(size) => change({ lyric_size: (size * DESKTOP_SIZE) / 100 })}
         />
         <Choice
-          icon={CaseSensitive} label="Letter case" value={settings.lyrics_word_filter ?? "off"} options={WORD_FILTERS}
+          icon={CaseSensitive} label="Letter case" value={settings.lyrics_word_filter ?? "off"}
+          options={WORD_FILTERS.map(([id]) => [id, CASES[id][1]] as const)}
+          draw={(id) => <b className="font-tile">{CASES[id][0]}</b>}
           onChange={(lyrics_word_filter) => change({ lyrics_word_filter })}
         />
       </Section>
@@ -197,6 +207,14 @@ function Appearance({ settings, change }: PageProps) {
   );
 }
 
+const PRESETS: Record<AnimatorPreset, { icon: LucideIcon; help: string }> = {
+  Lyssna: { icon: MicVocal, help: "The standard animation." },
+  AppleStyle: { icon: WandSparkles, help: "A soft highlight sweeps each word. Held letters lift in turn." },
+  Bouncy: { icon: AudioWaveform, help: "Words spring up as they are sung." },
+  Legacy: { icon: History, help: "The earlier Lyssna animation." },
+  Custom: { icon: SlidersHorizontal, help: "Your own motion, glow and blur." },
+};
+
 const MOTION_ICONS: Record<AnimatorParameterId, LucideIcon> = {
   wordPeakScale: Maximize,
   letterPeakScale: Type,
@@ -222,9 +240,9 @@ function Animator({ settings, change }: PageProps) {
     <>
       <LyricSample settings={settings} />
       <Section>
-        <Choice
-          icon={WandSparkles} label="Current preset" value={preset}
-          options={ANIMATOR_PRESETS.map((id) => [id, ANIMATOR_PRESET_LABELS[id]] as const)}
+        <Picks
+          label="Animator preset" value={preset}
+          options={ANIMATOR_PRESETS.map((id) => ({ id, ...PRESETS[id], name: ANIMATOR_PRESET_LABELS[id] }))}
           onChange={(next: AnimatorPreset) => update(choosePreset(animator, next))}
         />
       </Section>
@@ -241,7 +259,7 @@ function Animator({ settings, change }: PageProps) {
                 type="button" className="phone-icon" aria-label={`Delete ${item.name}`}
                 onClick={() => update(deletePreset(animator, item.id))}
               >
-                <Trash2 size={18} />
+                <Centred icon={Trash2} size={18} />
               </button>
             </div>
           ))}
@@ -374,7 +392,7 @@ function Sources({ settings, change }: PageProps) {
     <>
       <Section
         title="Order"
-        note="Drag to reorder. Word-synced lyrics from Apple Music beat line-synced ones, except over Lyssna Lyrics. lrc.red only fills in when the sources before it have nothing."
+        note="Drag to reorder. Word-synced lyrics from Apple Music beat line-synced ones, except over Lyssna Lyrics. lrc.red and Spotify only fill in when the sources before them have nothing."
       >
         {order.map((id, index) => {
           const [, title, detail] = SOURCES.find(([source]) => source === id)!;
@@ -398,7 +416,7 @@ function Sources({ settings, change }: PageProps) {
                   if (order[index + by]) change({ lyrics_source_order: swap(index, by) });
                 }}
               >
-                <GripVertical size={18} />
+                <Centred icon={GripVertical} size={18} />
               </button>
               <span className={`row-icon ${on ? "on" : ""}`} aria-hidden="true"><b>{index + 1}</b></span>
               <RowText label={title} help={detail} />
@@ -430,7 +448,7 @@ function Declutter({ settings, change }: PageProps) {
     <>
       <div className="player-sketch" aria-hidden="true">
         <div>
-          <i className="sample-art animated" />
+          <i className="sample-art cover" />
           <i className={`sketch-caption ${caption ? "" : "gone"}`} />
           <i className="sketch-title" />
           <i className="sketch-seek" />
@@ -613,22 +631,25 @@ export function SettingsScreen({ saved, onSave, playing }: {
   const inside = isPage(page);
   const back = () => (inside ? history.back() : window.LyssnaAndroid?.close());
   const props = { settings, change };
+  const cover = playing?.artwork?.startsWith("https://") ? playing.artwork : SAMPLE_COVER;
   return (
-    <main className="phone-settings">
+    <main className="phone-settings" style={{ "--cover-art": `url("${cover}")` } as React.CSSProperties}>
       <header>
-        <button type="button" className="phone-icon" aria-label="Back" onClick={back}><ArrowLeft size={22} /></button>
+        <button type="button" className="phone-icon" aria-label="Back" onClick={back}><Centred icon={ArrowLeft} size={22} /></button>
         <h1>{inside ? TITLES[page] : "Lyssna Settings"}</h1>
       </header>
-      <div key={page} className={`phone-page ${leaving.current ? "back" : ""}`}>
-        {page === "appearance" ? <Appearance {...props} />
-          : page === "animator" ? <Animator {...props} />
-          : page === "timing" ? <Timing {...props} playing={playing} />
-          : page === "sources" ? <Sources {...props} />
-          : page === "declutter" ? <Declutter {...props} />
-          : page === "updates" ? <Updates {...props} update={update} />
-          : page === "transfer" ? <Transfer saved={saved} replace={onSave} />
-          : <Home settings={settings} update={update} />}
-      </div>
+      <SampleSong value={{ title: playing?.title || "Preview", artist: playing?.artist || "Lyssna", cover }}>
+        <div key={page} className={`phone-page ${leaving.current ? "back" : ""}`}>
+          {page === "appearance" ? <Appearance {...props} />
+            : page === "animator" ? <Animator {...props} />
+            : page === "timing" ? <Timing {...props} playing={playing} />
+            : page === "sources" ? <Sources {...props} />
+            : page === "declutter" ? <Declutter {...props} />
+            : page === "updates" ? <Updates {...props} update={update} />
+            : page === "transfer" ? <Transfer saved={saved} replace={onSave} />
+            : <Home settings={settings} update={update} />}
+        </div>
+      </SampleSong>
     </main>
   );
 }

@@ -38,6 +38,10 @@
   background: #121212;
 }
 
+.lyrics-page.colour-background > .player-wash {
+  display: none;
+}
+
 .player-wash img {
   position: absolute;
   inset: 0;

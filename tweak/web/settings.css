@@ -29,7 +29,7 @@
   background: #121212;
 }
 
-.phone-settings :is(h1, h2, button > span, .phone-label > span, .phone-chips span, .phone-tiles span, .phone-badge > span, .row-icon b, output) {
+.phone-settings :is(h1, h2, .phone-pill > span, .update-hero > button > span, .phone-label > span, .phone-bar span, .phone-tiles span, .phone-badge > span, .row-icon b, output) {
   text-box: trim-both cap alphabetic;
 }
 
@@ -56,12 +56,11 @@
   }
 }
 
-/* The live preview */
+/* The live preview: the fullscreen lyrics in a card */
 
 .lyric-sample {
   position: relative;
-  height: 188px;
-  margin-top: 4px;
+  height: clamp(280px, 42vh, 380px);
   overflow: hidden;
   border-radius: 20px;
   background: #000;
@@ -69,80 +68,73 @@
 }
 
 /* Stays in view while the settings that change it scroll past. */
-@media (min-height: 620px) {
-  .phone-page > .lyric-sample {
+@media (min-height: 700px) {
+  .sample-dock {
     position: sticky;
     top: 60px;
     z-index: 2;
-    box-shadow: 0 0 0 16px #121212;
-    clip-path: inset(-16px -16px -12px);
+    background: #121212;
+  }
+
+  /* Rounds off the cards that slide underneath, a little below the preview. */
+  .sample-dock::after {
+    content: "";
+    position: absolute;
+    inset: calc(100% + 10px) 0 auto;
+    height: 24px;
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 0 0 20px #121212;
+    clip-path: inset(-10px 0 0);
+    pointer-events: none;
   }
 }
 
-.lyric-sample > .sample-art {
-  position: absolute;
-  inset: -48px;
-  z-index: -1;
-  filter: brightness(var(--sample-brightness)) blur(var(--sample-blur));
+.lyric-sample > .android-lyrics.immersive {
+  --gutter: 20px;
+  --header-top: 16px;
+  font-family: Metropolis, "Lyssna Vazirmatn", sans-serif;
 }
 
-.lyric-sample > .sample-art:is(.animated, .static) {
-  filter: brightness(var(--sample-brightness)) blur(20px);
+.lyric-sample > .android-lyrics.immersive > .lyrics-page {
+  padding-bottom: 14px;
 }
 
-.lyric-sample > .sample-art:is(.color, .none) {
-  filter: none;
-}
-
-.lyric-sample .lyric-pinned-footer {
-  display: none;
-}
+/* The playing song's cover, treated as each background treats it */
 
 .sample-art {
+  position: relative;
   display: block;
-  background: #1b1140;
-}
-
-.sample-art:is(.animated, .static) {
-  background:
-    radial-gradient(circle at 18% 22%, #ff5e8a, transparent 46%),
-    radial-gradient(circle at 82% 28%, #ffab4a, transparent 42%),
-    radial-gradient(circle at 68% 88%, #4c6bff, transparent 52%),
-    radial-gradient(circle at 20% 92%, #8a35e0, transparent 50%),
-    #2a1458;
-  background-size: 160% 160%;
-}
-
-.sample-art.animated {
-  animation: art-drift 14s ease-in-out infinite alternate;
-}
-
-.sample-art.static {
-  filter: saturate(0.7) brightness(0.75);
-}
-
-@keyframes art-drift {
-  from {
-    background-position: 0% 0%, 100% 0%, 60% 100%, 0% 100%, 0 0;
-  }
-  to {
-    background-position: 90% 60%, 10% 90%, 0% 10%, 100% 20%, 0 0;
-  }
-}
-
-.sample-art.cover {
-  background:
-    radial-gradient(circle at 50% 74%, #ffcf6b 0 22%, transparent 22.5%),
-    linear-gradient(#0000 73%, #2a1458 73.5%),
-    linear-gradient(#45208c, #e2487f 72%);
-}
-
-.sample-art.color {
-  background: #6b2f78;
-}
-
-.sample-art.none {
+  overflow: hidden;
   background: #000;
+}
+
+.sample-art:not(.none)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--cover-art) center / cover;
+}
+
+.sample-art.animated::before {
+  inset: -60%;
+  filter: blur(9px) saturate(1.8);
+  animation: art-turn 16s linear infinite;
+}
+
+.sample-art.static::before {
+  inset: -14px;
+  filter: blur(6px) brightness(0.6);
+}
+
+.sample-art.color::before {
+  inset: -100%;
+  filter: blur(40px) brightness(0.8);
+}
+
+@keyframes art-turn {
+  to {
+    rotate: 1turn;
+  }
 }
 
 /* Groups and rows */
@@ -272,6 +264,11 @@
   opacity: 0.4;
 }
 
+.phone-settings svg:not(.lyric-sample svg) {
+  display: block;
+  flex: none;
+}
+
 .phone-settings :is(button, input):focus {
   outline: none;
 }
@@ -309,16 +306,47 @@
   padding-bottom: 16px;
 }
 
-.phone-chips,
+.phone-bar,
 .phone-tiles {
   display: flex;
   flex-basis: 100%;
   min-width: 0;
 }
 
-.phone-chips {
-  flex-wrap: wrap;
-  gap: 8px;
+.phone-bar {
+  position: relative;
+  height: 44px;
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: #ffffff0f;
+}
+
+.phone-bar::before {
+  content: "";
+  position: absolute;
+  inset-block: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / var(--count));
+  border-radius: 10px;
+  background: #ffffff26;
+  translate: calc(var(--chosen) * 100%) 0;
+  transition: translate 0.26s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.phone-bar label {
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  transition: color 0.18s;
+}
+
+.phone-bar label:has(:checked) {
+  color: #fff;
 }
 
 .phone-settings label:has(> input[type="radio"]) {
@@ -332,21 +360,22 @@
   opacity: 0;
 }
 
-.phone-chips label {
+.phone-tick {
+  flex: none;
   display: grid;
   place-items: center;
-  height: 38px;
-  padding: 0 15px;
-  border-radius: 19px;
-  background: #ffffff14;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-  transition: background-color 0.18s, color 0.18s;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #ffffff40;
+  border-radius: 50%;
+  color: #0000;
+  transition: background-color 0.18s, border-color 0.18s;
 }
 
-.phone-chips label:has(:checked) {
-  background: #fff;
+:checked ~ .phone-tick {
+  border-color: var(--green);
+  background: var(--green);
   color: #000;
 }
 
@@ -391,6 +420,7 @@
 }
 
 .phone-tiles .font-tile {
+  padding-top: 2px;
   display: grid;
   place-items: center;
   background: #ffffff12;
@@ -594,7 +624,6 @@
 .player-sketch .sample-art {
   height: 92px;
   border-radius: 8px;
-  background-color: #2a1458;
 }
 
 .player-sketch .sketch-caption {
@@ -639,7 +668,7 @@
   height: 60px;
   margin-top: 12px;
   border-radius: 8px;
-  background: #b0486f;
+  background: #ffffff33;
 }
 
 .player-sketch :is(.sketch-caption, .sketch-card) {
@@ -701,7 +730,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .phone-page,
-  .sample-art.animated {
+  .sample-art.animated::before {
     animation: none;
   }
 }
