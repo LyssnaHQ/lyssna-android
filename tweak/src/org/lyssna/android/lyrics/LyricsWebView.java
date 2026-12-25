@@ -23,13 +23,17 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 
 /** Hosts the packaged Lyssna desktop renderer at a local-only origin. */
 final class LyricsWebView extends WebView {
     private static final String DOMAIN = "appassets.androidplatform.net";
     private static final String PREFIX = "/lyssna-web/";
+    private static final String GUIDES = PREFIX + "guide/";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final boolean compact;
     private BiConsumer<String, Long> player;
@@ -37,6 +41,7 @@ final class LyricsWebView extends WebView {
     private boolean ready;
     private JSONObject song;
     private String transport = "{}";
+    private String controls = "{}";
 
     LyricsWebView(Context context, String mode, BiConsumer<String, Long> player, Runnable close) {
         super(context);
@@ -60,6 +65,9 @@ final class LyricsWebView extends WebView {
                 String path = uri.getPath();
                 if ("https".equals(uri.getScheme()) && DOMAIN.equals(uri.getHost()) && path != null
                     && path.startsWith(PREFIX) && !path.contains("..")) {
+                    if (path.equals(GUIDES + "capitals") || path.equals(GUIDES + "syllables")) {
+                        return guide(path.substring(GUIDES.length()));
+                    }
                     try {
                         String asset = path.substring(1);
                         String type = asset.endsWith(".html") ? "text/html"
@@ -85,6 +93,27 @@ final class LyricsWebView extends WebView {
         });
         addJavascriptInterface(new Native(), "LyssnaAndroid");
         loadUrl("https://" + DOMAIN + PREFIX + "index.html?mode=" + mode);
+    }
+
+    /** A word list the renderer needs, fetched here as the API does not answer other sites' pages. */
+    private static WebResourceResponse guide(String name) {
+        try {
+            var connection = (HttpURLConnection) new URL("https://api.lyssna.org/v1/" + name + "/en").openConnection();
+            connection.setConnectTimeout(8_000);
+            connection.setReadTimeout(8_000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("User-Agent", "Lyssna-Android/0.1");
+            if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
+                String tag = connection.getHeaderField("ETag");
+                return new WebResourceResponse("application/json", "UTF-8", 200, "OK",
+                    Map.of("ETag", tag == null ? "" : tag), connection.getInputStream());
+            }
+            connection.disconnect();
+        } catch (IOException ignored) {
+            // The renderer keeps its last copy and asks again later.
+        }
+        return new WebResourceResponse("text/plain", "UTF-8", 502, "Unavailable", Map.of(),
+            new ByteArrayInputStream(new byte[0]));
     }
 
     private static WebResourceResponse emptyResponse() {
@@ -137,6 +166,22 @@ final class LyricsWebView extends WebView {
         if (ready) send("lyssnaTransport", transport);
     }
 
+    void setControls(String next) {
+        if (next.equals(controls)) return;
+        controls = next;
+        if (ready) send("lyssnaControls", controls);
+    }
+
+    /** Runs once the page's current content can be drawn. */
+    void whenDrawn(Runnable action) {
+        if (!ready) return;
+        postVisualStateCallback(0, new VisualStateCallback() {
+            @Override public void onComplete(long request) {
+                action.run();
+            }
+        });
+    }
+
     void preferencesChanged() {
         if (ready) send("lyssnaPreferences", LyssnaPreferences.read(getContext()).toString());
     }
@@ -158,6 +203,7 @@ final class LyricsWebView extends WebView {
                 if (!isAttachedToWindow()) onPause();
                 if (song != null) send("lyssnaSong", song.toString());
                 if (!"{}".equals(transport)) send("lyssnaTransport", transport);
+                if (!"{}".equals(controls)) send("lyssnaControls", controls);
             });
         }
 

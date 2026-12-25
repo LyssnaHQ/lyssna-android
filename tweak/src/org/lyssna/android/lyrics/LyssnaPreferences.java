@@ -44,7 +44,7 @@ final class LyssnaPreferences {
     }
 
     static boolean hidesCard(Context context) {
-        return read(context).optBoolean("lyrics_hide_npv", false);
+        return read(context).optBoolean("lyrics_hide_npv", true);
     }
 
     static boolean expandsCanvas(Context context) {

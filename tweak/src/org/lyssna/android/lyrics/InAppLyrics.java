@@ -2,7 +2,6 @@ package org.lyssna.android.lyrics;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.content.SharedPreferences;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -166,6 +165,12 @@ public final class InAppLyrics {
         activity.setContentView(new LyricsPane(activity, false, recentPlayback(), activity::finish));
     }
 
+    static View fullscreenPane(Context context, Runnable close, Runnable drawn) {
+        var pane = new LyricsPane(context, false, recentPlayback(), close);
+        pane.drawn = drawn;
+        return pane;
+    }
+
     static JSONObject currentSong() throws JSONException {
         var recent = lastPlayback;
         return recent == null ? null : new JSONObject()
@@ -178,12 +183,8 @@ public final class InAppLyrics {
     }
 
     private static void goBack(Context context) {
-        while (!(context instanceof Activity) && context instanceof ContextWrapper wrapper) {
-            Context base = wrapper.getBaseContext();
-            if (base == context) return;
-            context = base;
-        }
-        if (context instanceof Activity activity) activity.onBackPressed();
+        Activity activity = LyricsWindow.activityOf(context);
+        if (activity != null) activity.onBackPressed();
     }
 
     private static Playing playback(String expectedId) {
@@ -204,6 +205,27 @@ public final class InAppLyrics {
             return platform;
         }
         return host != null && (expectedId == null || host.id().equals(expectedId)) ? host : null;
+    }
+
+    /** The playback buttons' state, as JSON for the lyrics page. */
+    private static String controls(Playing playing) {
+        var result = new JSONObject();
+        try {
+            Object state = playerState;
+            if (state != null) {
+                Object options = Class.forName("com.spotify.player.model.PlayerState").getMethod("options").invoke(state);
+                Class<?> type = Class.forName("com.spotify.player.model.PlayerOptions");
+                boolean track = (boolean) type.getMethod("repeatingTrack").invoke(options);
+                boolean context = (boolean) type.getMethod("repeatingContext").invoke(options);
+                result.put("shuffle", type.getMethod("shufflingContext").invoke(options))
+                    .put("repeat", track ? "track" : context ? "context" : "off");
+            }
+            result.put("remote", playing != null && playing.controller() != null && playing.controller().getPlaybackInfo() != null
+                && playing.controller().getPlaybackInfo().getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE);
+        } catch (ReflectiveOperationException | JSONException error) {
+            return "{}";
+        }
+        return result.toString();
     }
 
     private static synchronized Playing sessionPlayback(String expectedId) {
@@ -559,6 +581,9 @@ public final class InAppLyrics {
         private int savedCardHeight = Integer.MIN_VALUE;
         private int savedTopMargin;
         private int savedBottomMargin;
+        private Runnable drawn;
+        private PlayerExtras extras;
+        private boolean covered;
 
         private LyricsPane(Context context, boolean compact, Playing initial, Runnable close) {
             super(context);
@@ -589,7 +614,16 @@ public final class InAppLyrics {
             if (compact && getParent() instanceof ViewGroup holder) holder.setClipChildren(false);
             LyssnaSettingsActivity.addShortcut(getContext());
             poll();
-            if (!compact) view.open();
+            if (compact) {
+                LyricsWindow.watch(getContext());
+                post(() -> {
+                    if (extras == null && isAttachedToWindow()) extras = PlayerExtras.attach(this);
+                    if (extras != null) extras.follow(this, view.song());
+                });
+                return;
+            }
+            view.open();
+            if (drawn != null) view.whenDrawn(drawn);
         }
 
         @Override protected void onDetachedFromWindow() {
@@ -599,6 +633,8 @@ public final class InAppLyrics {
                 lookup = null;
             }
             if (compact) {
+                if (extras != null) extras.leave(this);
+                extras = null;
                 view.onPause();
             } else {
                 removeView(view);
@@ -663,6 +699,14 @@ public final class InAppLyrics {
             if (compact && cardHidden != LyssnaPreferences.hidesCard(getContext())) setCardVisible(cardWanted);
             if (transport != null && transport.id().equals(id)) {
                 view.setPlayback(transport.positionMs(), transport.playing(), transport.duration());
+                if (extras != null) extras.setPlayback(transport.positionMs(), transport.playing(), transport.duration());
+            }
+            if (!compact) view.setControls(controls(transport));
+            if (compact && covered != LyricsWindow.coversPlayer()) {
+                covered = !covered;
+                if (covered) view.onPause();
+                else view.onResume();
+                if (extras != null) extras.setDrawn(!covered);
             }
             if (compact && view.ready() && !status.equals("loading") && getWindowVisibility() == VISIBLE) {
                 FullscreenPage.prepare(this, view.song());
@@ -679,6 +723,7 @@ public final class InAppLyrics {
                 }
                 if (catalogue != null) song.put("catalogue", new JSONObject(catalogue));
                 view.setSong(song);
+                if (extras != null) extras.setSong(song);
             } catch (JSONException error) {
                 android.util.Log.w("LyssnaLyrics", "Could not read the catalogue data", error);
             }
@@ -804,6 +849,10 @@ public final class InAppLyrics {
         }
 
         private void player(String action, long value) {
+            if (action.equals("devices")) {
+                LyricsWindow.leaveThen(PlayerExtras::openDevices);
+                return;
+            }
             Playing state = sessionPlayback(requestedTrack);
             if (state == null) return;
             MediaController.TransportControls controls = state.controller().getTransportControls();
@@ -813,8 +862,21 @@ public final class InAppLyrics {
                 case "pause" -> controls.pause();
                 case "next" -> controls.skipToNext();
                 case "previous" -> controls.skipToPrevious();
+                case "shuffle", "repeat" -> press(state.controller(), action);
                 default -> { }
             }
+        }
+
+        /** Spotify offers shuffle and repeat to other apps only as buttons of its own. */
+        private void press(MediaController controller, String button) {
+            PlaybackState state = controller.getPlaybackState();
+            if (state == null) return;
+            for (PlaybackState.CustomAction action : state.getCustomActions()) {
+                if (!action.getAction().toLowerCase(java.util.Locale.ROOT).contains(button)) continue;
+                controller.getTransportControls().sendCustomAction(action, null);
+                return;
+            }
+            android.util.Log.w("LyssnaLyrics", "Spotify offers no " + button + " button for this song");
         }
 
         private int dp(int value) {

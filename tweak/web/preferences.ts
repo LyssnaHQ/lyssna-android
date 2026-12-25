@@ -4,7 +4,7 @@ import type { AppState } from "@desktop/state";
 import { parseTransfer, sharedSettings, standalonePreferences, type SettingsTransfer } from "@desktop/transfer-format";
 import { WORD_FILTERS } from "@desktop/word-filter";
 
-export type Settings = AppState["settings"] & { canvas_expand?: boolean };
+export type Settings = AppState["settings"] & { canvas_expand?: boolean; lyrics_caption?: boolean };
 
 export const SOURCES = [
   ["lyssna", "Lyssna Lyrics", "Approved community syncs. Sends the Spotify ID or ISRC."],
@@ -30,10 +30,10 @@ export const fontStack = (settings: Settings) =>
 
 /** What the settings screen can change, at its starting values. */
 export const DEFAULTS = {
-  lyrics_background: "color",
+  lyrics_background: "animated",
   lyrics_background_brightness: 100,
   lyrics_background_blur: 0,
-  lyrics_hide_artwork: true,
+  lyrics_hide_artwork: false,
   lyrics_artwork_right: false,
   lyrics_pinned_footer: "no_writers",
   lyric_font: "",
@@ -62,7 +62,8 @@ export const DEFAULTS = {
   lyrics_early_scroll_ms: 200,
   experimental_word_sync: true,
   lyric_offset_ms: 0,
-  lyrics_hide_npv: false,
+  lyrics_hide_npv: true,
+  lyrics_caption: true,
   canvas_expand: true,
 } satisfies Partial<Settings>;
 

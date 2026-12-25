@@ -21,7 +21,7 @@ await build({
   configFile: false,
   root,
   base: "./",
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_PLATFORM__: '"android"' },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_PLATFORM__: '"android"', __LYSSNA_WEB__: "false" },
   resolve: {
     alias: [
       { find: "@desktop", replacement: frontend },

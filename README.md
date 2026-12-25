@@ -14,16 +14,16 @@ The build imports the desktop lyrics renderer from [lyssna-app](https://github.c
 
 The script writes `build/tweak/Lyssna-0.1.0.apk`, signed with the Android debug key. Its package ID is `org.lyssna.android`, so it installs beside Spotify.
 
-The lyrics card in Now Playing and the expanded lyrics screen use Lyssna's synced lyrics and contributor credits. When the catalogue has no match, the lyrics view says so. Tap a Canvas video in Now Playing to open it in a larger view when the track exposes a video URL.
+The player and the fullscreen lyrics use Lyssna's synced lyrics and contributor credits. When the catalogue has no match, the lyrics view says so. The microphone button beside the queue opens the fullscreen lyrics, and the current lines show above the song title. Tap a Canvas video in Now Playing to open it in a larger view when the track exposes a video URL.
 
 ## Settings
 
-Open settings from the gear on the fullscreen lyrics, or hold the Lyssna icon on the home screen and choose **Lyssna settings**.
+Open settings from the ⋯ button on the fullscreen lyrics, or hold the Lyssna icon on the home screen and choose **Lyssna settings**.
 
 - **Appearance:** background, artwork, credits, font, size, letter case, duet layout, Highlighter, Space Gravity, Lyric pulse, translations, romanization, snowfall and animator presets.
 - **Timing:** scrolling, word timing estimates, and a delay for all songs or the current one.
 - **Sources:** turn Lyssna Lyrics, Apple Music and lrc.red on or off and set their order.
-- **Spotify declutter:** hide the Now Playing lyrics card, or stop a tap from expanding Canvas.
+- **Spotify declutter:** show the Now Playing lyrics card (off by default), hide the lines above the song title, or stop a tap from expanding Canvas.
 - **Settings transfer:** import and export the same settings file Lyssna for desktop uses.
 
 ## Build the lyrics module

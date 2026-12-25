@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { ChevronDown, Settings as Gear } from "lucide-react";
 import { useBackgroundBrightness } from "@desktop/ambience";
 import { MicLoader } from "@desktop/brand";
 import { LyricsPage, TimedLyricsPreview } from "@desktop/components";
+import { displayScale } from "@desktop/lyric-size";
 import { emptyState } from "@desktop/state";
 import type { AppState } from "@desktop/state";
 import type { Line, Lyrics, LyssnaCredit, LyssnaReviewer, PlayerRequest, Track, Word } from "@desktop/types";
 import { parseLocalTtml } from "@ttml";
 import { clean, fontStack, forPhone, withDefaults, type Settings } from "./preferences";
 import { DETAIL_FONT, withEastAsian } from "./fonts";
+import { Header, Transport as PlayerControls, type Controls } from "./player";
 import { SettingsScreen, type Playing } from "./settings";
 import "@fontsource-variable/inter/opsz.css";
 import "@fontsource/metropolis/latin-400.css";
@@ -23,6 +24,7 @@ import "@desktop/styles.css";
 import "@desktop/fullscreen-lyrics.css";
 import "@desktop/settings.css";
 import "./mobile.css";
+import "./player.css";
 
 type Catalogue = {
   source?: string;
@@ -70,6 +72,7 @@ declare global {
     lyssnaTransport?: (transport: Transport) => void;
     /** A page kept loaded out of sight is now on screen. */
     lyssnaOpen?: (transport: Transport) => void;
+    lyssnaControls?: (controls: Controls) => void;
     lyssnaPreferences?: (saved: unknown) => void;
     lyssnaImport?: (text: string, error?: string) => void;
     lyssnaExported?: (notice: string) => void;
@@ -78,6 +81,9 @@ declare global {
 
 const mode = new URLSearchParams(location.search).get("mode");
 const fullscreen = mode === "fullscreen";
+/** The few lines above the song's title in Spotify's player. */
+const caption = mode === "caption";
+const CAPTION_SIZE = 21;
 /** Matches --card-inset. */
 const CARD_INSET = 16;
 
@@ -205,6 +211,7 @@ function AndroidLyrics() {
   const [lyrics, setLyrics] = useState<Lyrics>();
   const [clock, setClock] = useState({ position: 0, duration: 0, playing: false, at: Date.now(), revision: 0 });
   const [opened, setOpened] = useState(0);
+  const [controls, setControls] = useState<Controls>({});
   const [saved, setSaved] = useState(() => stored().saved);
   const settings = useMemo(() => forPhone(withDefaults(saved)), [saved]);
   const text = useMemo(
@@ -229,13 +236,14 @@ function AndroidLyrics() {
       const cs = scroll ? getComputedStyle(scroll) : undefined;
       const pad = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : (fullscreen ? 40 : 20);
       const basePx = fullscreen
-        ? Math.round(settings.lyric_size * 1.6)
+        ? settings.lyric_size * 1.6 * displayScale(screen.width, screen.height)
+        : caption ? CAPTION_SIZE
         : Math.max(26, Math.min(34, (width - 2 * CARD_INSET) * 0.085)) * npvSize;
       const available = Math.max(0, width - pad - 12);
       if (!available) return;
       const measured = measureWordWidth(widestWord, basePx, font) * 1.08;
       const next = measured > available ? Math.max(16, Math.floor((basePx * available) / measured))
-        : !fullscreen && npvSize !== 1 ? Math.round(basePx) : undefined;
+        : caption || (!fullscreen && npvSize !== 1) ? Math.round(basePx) : undefined;
       setFitPx((prev) => (prev !== next ? next : prev));
     };
     update();
@@ -283,12 +291,14 @@ function AndroidLyrics() {
       setClock((prev) => ({ ...next, at: Date.now(), revision: prev.revision + 1 }));
       setOpened((count) => count + 1);
     });
+    window.lyssnaControls = setControls;
     window.lyssnaPreferences = (next) => setSaved(clean(next));
     window.LyssnaAndroid?.ready();
     return () => {
       delete window.lyssnaSong;
       delete window.lyssnaTransport;
       delete window.lyssnaOpen;
+      delete window.lyssnaControls;
       delete window.lyssnaPreferences;
     };
   }, []);
@@ -310,8 +320,14 @@ function AndroidLyrics() {
     </div>
   );
   const track = trackFor(song, clock.duration);
+  const captioned = caption && settings.lyrics_caption !== false && !!lyrics?.synced && !lyrics.instrumental;
+  useEffect(() => {
+    if (caption) window.LyssnaAndroid?.player("caption", Number(captioned));
+  }, [captioned]);
   const effectiveSettings = useMemo(
-    () => (fullscreen && fitPx ? { ...settings, lyric_size: Math.max(12, Math.floor(fitPx / 1.6)) } : settings),
+    () => (fullscreen && fitPx ? { ...settings, lyric_size: fitPx / 1.6 / displayScale(screen.width, screen.height) }
+      : caption ? { ...settings, lyrics_section_headings: false, lyrics_pinned_footer: "off" as const }
+      : settings),
     [fitPx, settings],
   );
   const state: AppState = {
@@ -345,23 +361,15 @@ function AndroidLyrics() {
         immersive
       >
         {!lyrics && placeholder}
-        <button
-          className="lyric-card-control android-close-lyrics"
-          type="button"
-          aria-label="Close lyrics"
-          onClick={() => window.LyssnaAndroid?.close()}
-        >
-          <ChevronDown size={21} />
-        </button>
-        <button
-          className="lyric-card-control android-open-settings"
-          type="button"
-          aria-label="Lyssna settings"
-          onClick={() => window.LyssnaAndroid?.openSettings()}
-        >
-          <Gear size={20} />
-        </button>
+        <Header settings={settings} saved={saved} uri={track?.uri} />
+        <PlayerControls clock={clock} controls={controls} onPlayer={handlePlayer} />
       </LyricsPage>
+    );
+  } else if (caption) {
+    content = captioned && (
+      <article className="now-card lyric-preview expanded">
+        <TimedLyricsPreview state={state} onPlayer={handlePlayer} />
+      </article>
     );
   } else {
     content = (
@@ -375,7 +383,7 @@ function AndroidLyrics() {
     "--lyric-font": font,
     ...(!fullscreen && fitPx ? { "--android-npv-lyric-size": `${fitPx}px` } : {}),
   } as CSSProperties;
-  return <main ref={containerRef} style={style} className={fullscreen ? "android-lyrics immersive" : "android-lyrics npv"}>{content}</main>;
+  return <main ref={containerRef} style={style} className={fullscreen ? "android-lyrics immersive" : caption ? "android-lyrics caption" : "android-lyrics npv"}>{content}</main>;
 }
 
 function AndroidSettings() {

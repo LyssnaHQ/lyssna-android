@@ -112,7 +112,7 @@ function Appearance({ settings, change }: PageProps) {
   const toggle = (key: keyof typeof DEFAULTS, label: string, help?: string) => (
     <Switch label={label} help={help} checked={!!settings[key]} onChange={(on) => change({ [key]: on })} />
   );
-  const background = settings.lyrics_background ?? "color";
+  const background = settings.lyrics_background ?? DEFAULTS.lyrics_background;
   return (
     <>
       <Section title="Stage">
@@ -369,11 +369,15 @@ function Declutter({ settings, change }: PageProps) {
   return (
     <Section
       title="Now Playing"
-      note="With the card hidden, reopen settings by holding the Lyssna icon on your home screen."
+      note="The microphone button beside the queue opens the lyrics either way."
     >
       <Switch
-        label="Hide the lyrics card" checked={!!settings.lyrics_hide_npv}
-        onChange={(lyrics_hide_npv) => change({ lyrics_hide_npv })}
+        label="Show the lyrics card" checked={!settings.lyrics_hide_npv}
+        onChange={(shown) => change({ lyrics_hide_npv: !shown })}
+      />
+      <Switch
+        label="Show lyrics above the song title" checked={settings.lyrics_caption !== false}
+        onChange={(lyrics_caption) => change({ lyrics_caption })}
       />
       <Switch
         label="Tap a Canvas to expand it" checked={settings.canvas_expand !== false}
