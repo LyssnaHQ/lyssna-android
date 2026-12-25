@@ -43,6 +43,14 @@ body {
   padding-inline: 52px;
 }
 
+.android-lyrics.immersive .lyrics-page.no-artwork .lyrics-album .lyrics-title {
+  display: block;
+}
+
+.android-lyrics.immersive .lyrics-page.no-artwork .lyrics-album .lyrics-artists {
+  display: flex;
+}
+
 .android-lyrics.immersive .lyrics-page.no-artwork :is(.lyrics-title, .lyrics-artists) {
   max-width: none;
   margin: 0;
@@ -94,6 +102,19 @@ body {
   translate: none;
 }
 
+/* Without a pointer to wake them, the controls stay up. */
+.android-lyrics.immersive .lyrics-page .lyrics-fullscreen-controls {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.android-lyrics.immersive .lyrics-page.narrow .lyrics-fullscreen-controls > * {
+  opacity: 1;
+  pointer-events: auto;
+  translate: none;
+}
+
 .android-lyrics.immersive .lyrics-fullscreen-buttons {
   position: relative;
   gap: clamp(4px, 2vw, 18px);
@@ -101,6 +122,11 @@ body {
 
 .android-lyrics.immersive .lyrics-fullscreen-like {
   display: none;
+}
+
+/* Android's media controls have no shuffle or repeat to send these to. Their space keeps play centred. */
+.android-lyrics.immersive :is(.lyrics-fullscreen-shuffle, .lyrics-fullscreen-repeat) {
+  visibility: hidden;
 }
 
 .android-lyrics.npv .lyric-preview {
