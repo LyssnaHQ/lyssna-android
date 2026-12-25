@@ -46,7 +46,11 @@ try {
     Invoke-BuildTool '.\gradlew.bat' @(':lyrics:assembleRelease')
     $web = Join-Path $staging 'web'
     Invoke-BuildTool node @((Join-Path $PSScriptRoot 'web\build.mjs'), $DesktopSource, $TtmlSource, $web)
-    Invoke-BuildTool java @('-jar', $editor, 'm', '-i', $inputPath, '-o', $merged, '-validate-modules', '-f')
+    if (Test-Path -LiteralPath $inputPath -PathType Leaf) {
+        $merged = $inputPath
+    } else {
+        Invoke-BuildTool java @('-jar', $editor, 'm', '-i', $inputPath, '-o', $merged, '-validate-modules', '-f')
+    }
 
     $resourceSource = Join-Path $staging 'R.java'
     $dex = Join-Path $staging 'classes.dex'
