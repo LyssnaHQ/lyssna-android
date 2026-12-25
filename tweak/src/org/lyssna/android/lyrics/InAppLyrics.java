@@ -591,6 +591,8 @@ public final class InAppLyrics {
         private PlayerExtras extras;
         private boolean covered;
         private boolean placed;
+        private boolean asleep;
+        private JSONObject song;
 
         private LyricsPane(Context context, boolean compact, Playing initial, Runnable close) {
             super(context);
@@ -617,6 +619,7 @@ public final class InAppLyrics {
                 addView(view, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
                 requestedKey = null;
             }
+            asleep = false;
             view.onResume();
             if (compact && getParent() instanceof ViewGroup holder) holder.setClipChildren(false);
             LyssnaSettingsActivity.addShortcut(getContext());
@@ -625,7 +628,7 @@ public final class InAppLyrics {
                 LyricsWindow.watch(getContext());
                 post(() -> {
                     if (extras == null && isAttachedToWindow()) extras = PlayerExtras.attach(this);
-                    if (extras != null) extras.follow(this, view.song());
+                    if (extras != null) extras.follow(this, song);
                 });
                 return;
             }
@@ -705,18 +708,27 @@ public final class InAppLyrics {
             }
             if (compact && cardHidden != LyssnaPreferences.hidesCard(getContext())) setCardVisible(cardWanted);
             if (transport != null && transport.id().equals(id)) {
-                view.setPlayback(transport.positionMs(), transport.playing(), transport.duration());
+                if (!asleep) view.setPlayback(transport.positionMs(), transport.playing(), transport.duration());
                 if (extras != null) extras.setPlayback(transport.positionMs(), transport.playing(), transport.duration());
             }
             if (!compact) view.setControls(controls(transport));
             if (compact && covered != LyricsWindow.coversPlayer()) {
                 covered = !covered;
-                if (covered) view.onPause();
-                else view.onResume();
                 if (extras != null) extras.setDrawn(!covered);
             }
-            if (compact && view.ready() && !status.equals("loading") && getWindowVisibility() == VISIBLE) {
-                FullscreenPage.prepare(this, view.song());
+            // A hidden card has no room to draw in, and Android's web view cannot fit lyrics into none.
+            boolean sleeps = compact && view.ready() && (covered || !cardWanted || cardHidden);
+            if (sleeps != asleep) {
+                asleep = sleeps;
+                if (asleep) {
+                    view.onPause();
+                } else {
+                    view.onResume();
+                    if (song != null) view.setSong(song);
+                }
+            }
+            if (compact && view.ready() && !status.equals("loading") && song != null && getWindowVisibility() == VISIBLE) {
+                FullscreenPage.prepare(this, song);
             }
             main.postDelayed(poll, 125);
         }
@@ -741,13 +753,13 @@ public final class InAppLyrics {
 
         private void showSong() {
             try {
-                var song = new JSONObject().put("id", requestedTrack).put("status", status);
+                song = new JSONObject().put("id", requestedTrack).put("status", status);
                 if (transport != null && transport.id().equals(requestedTrack)) {
                     song.put("title", transport.title()).put("artist", transport.artist()).put("album", transport.album())
                         .put("artwork", transport.artwork()).put("duration", transport.duration());
                 }
                 if (catalogue != null) song.put("catalogue", new JSONObject(catalogue));
-                view.setSong(song);
+                if (!asleep) view.setSong(song);
                 if (extras != null) extras.setSong(song);
             } catch (JSONException error) {
                 android.util.Log.w("LyssnaLyrics", "Could not read the catalogue data", error);

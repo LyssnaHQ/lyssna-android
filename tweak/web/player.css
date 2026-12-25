@@ -373,6 +373,7 @@
 
 .android-lyrics.caption .lyric-preview .lyrics-display.compact .lyric-scroll {
   --lyric-size: var(--android-npv-lyric-size, 21px);
+  overflow-y: hidden;
   padding: 0 24px 46px;
   mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent);
 }

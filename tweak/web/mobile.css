@@ -107,12 +107,13 @@ body {
   height: 10%;
 }
 
-/* Lines outside the screen skip their blur, which costs a layer each. Browsing already shows every line sharp. */
+/* Lines outside the screen skip their blur, which costs a layer each, and their paint. Browsing already shows every line sharp. */
 .android-lyrics .lyric-line[data-far],
 .android-lyrics .lyrics-display[data-following="false"] > .lyric-scroll > .lyric-line {
   filter: none;
 }
 
-.android-lyrics .lyric-line[data-far] {
+.android-lyrics :is(.lyric-line, .lyric-section, .lyric-end-credits)[data-far] {
   transition: none;
+  visibility: hidden;
 }

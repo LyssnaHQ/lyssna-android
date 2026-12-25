@@ -268,10 +268,10 @@ function AndroidLyrics() {
     if (!scroll) return;
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) entry.target.toggleAttribute("data-far", !entry.isIntersecting);
-    }, { root: scroll, rootMargin: "50% 0px" });
+    }, { root: scroll, rootMargin: caption ? "20px 0px" : "50% 0px" });
     const watch = () => {
       observer.disconnect();
-      scroll.querySelectorAll(".lyric-line").forEach((line) => observer.observe(line));
+      scroll.querySelectorAll(".lyric-line, .lyric-section, .lyric-end-credits").forEach((line) => observer.observe(line));
     };
     watch();
     const rows = new MutationObserver(watch);
