@@ -10,6 +10,7 @@ export const SOURCES = [
   ["lyssna", "Lyssna Lyrics", "Approved community syncs. Sends the Spotify ID or ISRC."],
   ["apple", "Apple Music", "Apple Music syncs. Sends the ISRC or song details."],
   ["lrcred", "lrc.red", "Fills gaps, without its AI syncs. Sends the ISRC."],
+  ["spotify", "Spotify", "Spotify’s own lyrics, through the account you use here."],
 ] as const;
 const SOURCE_IDS: string[] = SOURCES.map(([id]) => id);
 

@@ -178,7 +178,8 @@ public final class InAppLyrics {
     static JSONObject currentSong() throws JSONException {
         var recent = lastPlayback;
         return recent == null ? null : new JSONObject()
-            .put("uri", TRACK_PREFIX + recent.state().id()).put("title", recent.state().title());
+            .put("uri", TRACK_PREFIX + recent.state().id()).put("title", recent.state().title())
+            .put("artist", recent.state().artist()).put("artwork", recent.state().artwork());
     }
 
     private static Playing recentPlayback() {
@@ -505,6 +506,9 @@ public final class InAppLyrics {
                 case "lrcred" -> {
                     return resolveIsrc() == null ? Optional.empty()
                         : client.loadLrcRedDocument(isrc, null, null, duration);
+                }
+                case "spotify" -> {
+                    return HostLyrics.load(id, duration);
                 }
                 default -> {
                     return Optional.empty();

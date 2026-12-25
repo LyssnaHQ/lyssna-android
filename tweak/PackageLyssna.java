@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
@@ -79,6 +80,7 @@ final class PackageLyssna {
     private static final String NOW_PLAYING_LYRICS = "Lp/s6g0;";
     private static final String SIDE_MENU = "Lp/q5c1;-><init>(Lp/ct90;Lp/p950;Lp/y6c1;Lp/zgo0;Lp/dpr;Ljava/util/List;)V";
     private static final String FOLLOW_LINK = "Lp/crs1;->k(Lp/ukq0;Ljava/lang/String;Lp/h9y;Landroid/os/Bundle;)V";
+    private static final Set<String> LYRICS_SERVICES = Set.of("Lp/lkg0;->s(Lp/ko61;)Lp/ymh0;", "Lp/lkg0;->u(Lp/ko61;)Lp/yzh0;");
     private static final String MENU = "Lorg/lyssna/android/lyrics/LyssnaMenu;";
     private static final String ADDON = "Lorg/lyssna/android/lyrics/InAppLyrics;";
     private static final String SETTINGS_ACTIVITY = "org.lyssna.android.lyrics.LyssnaSettingsActivity";
@@ -130,7 +132,7 @@ final class PackageLyssna {
             int fullscreenAndLoader = patchDex(apk, "classes9.dex", patched);
             int npvState = patchDex(apk, "classes10.dex", patched);
             int artistPhotoAndLinks = patchDex(apk, "classes11.dex", patched);
-            if (playback != 5 || mapperAndCard != 7 || cardList != 2 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 5 || npvState != 1 || artistCard != 1 || artistPhotoAndLinks != 3
+            if (playback != 5 || mapperAndCard != 7 || cardList != 2 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 7 || npvState != 1 || artistCard != 1 || artistPhotoAndLinks != 3
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -382,6 +384,14 @@ final class PackageLyssna {
                     edit.addInstruction(1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, providers));
                     hooks++;
                     index = 2;
+                }
+                if (LYRICS_SERVICES.contains(method.toString())) {
+                    edit = new MutableMethodImplementation(implementation);
+                    edit.addInstruction(0, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,
+                        implementation.getRegisterCount() - 1, 1, new ImmutableMethodReference(
+                            "Lorg/lyssna/android/lyrics/HostLyrics;", "connect", List.of("Ljava/lang/Object;"), "V")));
+                    hooks++;
+                    index = 1;
                 }
                 if (method.toString().equals(FOLLOW_LINK)) {
                     edit = new MutableMethodImplementation(implementation);

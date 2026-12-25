@@ -22,7 +22,7 @@ Open settings from **Lyssna Settings** in the side menu (tap your picture), from
 
 - **Appearance:** background, artwork, credits, font, size, letter case, duet layout, Highlighter, Space Gravity, Lyric pulse, translations, romanization, snowfall and animator presets.
 - **Timing:** scrolling, word timing estimates, and a delay for all songs or the current one.
-- **Sources:** turn Lyssna Lyrics, Apple Music and lrc.red on or off and set their order. lrc.red only fills gaps, and its AI syncs are never used.
+- **Sources:** turn Lyssna Lyrics, Apple Music, lrc.red and Spotify on or off and set their order. lrc.red and Spotify only fill gaps, and lrc.red’s AI syncs are never used.
 - **Spotify declutter:** show the Now Playing lyrics card (off by default), hide the lines above the song title, or stop a tap from expanding Canvas.
 - **Settings transfer:** import and export the same settings file Lyssna for desktop uses.
 - **Updates:** the installed versions of Lyssna and Spotify, and whether to check for new ones.

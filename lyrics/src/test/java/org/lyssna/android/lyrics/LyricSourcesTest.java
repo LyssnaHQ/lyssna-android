@@ -56,6 +56,14 @@ public final class LyricSourcesTest {
     }
 
     @Test
+    public void asksSpotifyOnlyWhenTheRestHaveNothing() throws IOException {
+        assertEquals(Optional.of("line spotify"), find(LyricSources.ALL, Map.of("spotify", "line spotify"), new ArrayList<>()));
+        var asked = new ArrayList<String>();
+        assertEquals(Optional.of("line lrc"), find(LyricSources.ALL, Map.of("lrcred", "line lrc", "spotify", "line spotify"), asked));
+        assertEquals(List.of("lyssna", "apple", "lrcred"), asked);
+    }
+
+    @Test
     public void triesTheNextSourceAfterAFailure() throws IOException {
         assertEquals(Optional.of("line lrc"), find(LyricSources.ALL,
             Map.of("lyssna", "fails", "lrcred", "line lrc"), new ArrayList<>()));
