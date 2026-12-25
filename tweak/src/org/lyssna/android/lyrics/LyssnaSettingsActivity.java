@@ -29,6 +29,7 @@ public final class LyssnaSettingsActivity extends Activity {
     private static final int MAX_IMPORT = 16 * 1024 * 1024;
     private static boolean shortcutAdded;
     private LyricsWebView view;
+    private InAppLyrics.SongFeed feed;
     private String export;
 
     static void open(Context context) {
@@ -70,12 +71,23 @@ public final class LyssnaSettingsActivity extends Activity {
         getWindow().setNavigationBarColor(0);
         view = new LyricsWebView(this, "settings", (command, value) -> {}, this::finish);
         view.whenGone(this::recreate);
+        feed = new InAppLyrics.SongFeed(view);
         content.addView(view, new FrameLayout.LayoutParams(-1, -1));
         setContentView(content);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        feed.start();
+    }
+
+    @Override protected void onStop() {
+        feed.stop();
+        super.onStop();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {

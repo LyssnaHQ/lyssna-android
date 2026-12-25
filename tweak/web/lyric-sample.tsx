@@ -1,11 +1,14 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useBackgroundBrightness } from "@desktop/ambience";
 import { presetOf } from "@desktop/animator-tuning";
 import { LyricsPage } from "@desktop/components";
+import { displayScale } from "@desktop/lyric-size";
 import { emptyState, type AppState } from "@desktop/state";
 import type { Line, Lyrics } from "@desktop/types";
+import { withEastAsian } from "./fonts";
 import { Header } from "./player";
 import { fontStack, forPhone, type Settings } from "./preferences";
+import { trackFor, useFarLines, useFittedSize, type Clock, type Song } from "./song";
 
 const WORD_MS = 460;
 /** Long enough for the animator to light a word letter by letter. */
@@ -46,48 +49,71 @@ const LENGTH = LYRICS.lines[LYRICS.lines.length - 1].end_ms + 900;
 
 export const SAMPLE_COVER = new URL("cover.png", location.href).href;
 
-export const SampleSong = createContext({ title: "", artist: "", cover: SAMPLE_COVER });
+/** A song that is playing now and has timed lyrics. */
+export type LiveSong = { song: Song; lyrics: Lyrics; clock: Clock };
+
+export const SampleSong = createContext<{ title: string; artist: string; cover: string; live?: LiveSong }>({
+  title: "", artist: "", cover: SAMPLE_COVER,
+});
 
 const ignore = () => {};
 
-/** A few lines sung on a loop in the real fullscreen lyrics, with the listener's settings. */
+/** The real fullscreen lyrics with the listener's settings: the playing song, or a few lines sung on a loop. */
 export function LyricSample({ settings }: { settings: Settings }) {
-  const { title, artist, cover } = useContext(SampleSong);
+  const { title, artist, cover, live } = useContext(SampleSong);
   const [start, setStart] = useState(() => ({ at: Date.now(), revision: 0 }));
+  const looping = !live;
   useEffect(() => {
+    if (!looping) return;
+    setStart(({ revision }) => ({ at: Date.now(), revision: revision + 1 }));
     const timer = setInterval(() => setStart(({ revision }) => ({ at: Date.now(), revision: revision + 1 })), LENGTH);
     return () => clearInterval(timer);
-  }, []);
+  }, [looping]);
   useBackgroundBrightness(settings.lyrics_background_brightness);
   const preset = presetOf(settings.lyrics_animator);
   useLayoutEffect(() => {
     document.documentElement.dataset.animator = preset;
   }, [preset]);
+  const lyrics = live?.lyrics ?? LYRICS;
+  const dock = useRef<HTMLDivElement>(null);
+  const font = useMemo(
+    () => withEastAsian(fontStack(settings), [title, artist, ...lyrics.lines.map((line) => line.text)].join(" ")),
+    [settings, title, artist, lyrics],
+  );
+  const basePx = useCallback(
+    () => settings.lyric_size * 1.6 * displayScale(screen.width, screen.height),
+    [settings.lyric_size, settings.lyrics_hide_artwork],
+  );
+  const fitPx = useFittedSize(dock, lyrics, font, basePx);
+  useFarLines(dock, "50% 0px", [lyrics, settings]);
   const shown = useMemo((): Settings => ({
-    ...forPhone(settings), lyric_offset_ms: 0, lyric_song_offsets: {},
-  }), [settings]);
+    ...forPhone(settings),
+    ...(looping ? { lyric_offset_ms: 0, lyric_song_offsets: {} } : {}),
+    ...(fitPx ? { lyric_size: fitPx / 1.6 / displayScale(screen.width, screen.height) } : {}),
+  }), [settings, looping, fitPx]);
   const state: AppState = {
     ...emptyState,
     playback: {
       ...emptyState.playback,
-      item: {
+      item: live ? trackFor(live.song, live.clock.duration) : {
         id: "sample", uri: "lyssna:sample", name: title, artists: [{ name: artist }], duration_ms: LENGTH, is_local: false,
         album: { name: "", images: [{ url: cover }] },
       },
-      progress_ms: 0,
+      progress_ms: live?.clock.position ?? 0,
       is_playing: true,
       device: { name: "Spotify", is_active: true },
     },
     settings: shown,
-    observed_at: start.at,
-    clock_revision: start.revision,
-    lyrics: LYRICS,
+    observed_at: (live?.clock ?? start).at,
+    clock_revision: (live?.clock ?? start).revision,
+    lyrics,
   };
   return (
-    <div className="sample-dock" style={{ "--lyric-font": fontStack(settings) } as CSSProperties} aria-hidden="true" inert>
+    <div ref={dock} className="sample-dock" style={{ "--lyric-font": font } as CSSProperties} aria-hidden="true" inert>
       <div className="lyric-sample">
         <div className="android-lyrics immersive">
           <LyricsPage
+            key={live?.song.id ?? "sample"}
             state={state} onPlayer={ignore} onAlbum={ignore} onArtist={ignore} onImport={ignore} onRetry={ignore}
             onSave={ignore} immersive
           >

@@ -14,7 +14,7 @@ import { Logo } from "@desktop/brand";
 import { MARKER_COLOURS } from "@desktop/highlighter";
 import { Toggle } from "@desktop/setting-row";
 import { WORD_FILTERS, type WordFilter } from "@desktop/word-filter";
-import { LyricSample, SampleSong, SAMPLE_COVER } from "./lyric-sample";
+import { LyricSample, SampleSong, SAMPLE_COVER, type LiveSong } from "./lyric-sample";
 import {
   clean, DEFAULTS, DESKTOP_SIZE, FONTS, readTransfer, SOURCES, withDefaults, writeTransfer, type Settings,
 } from "./preferences";
@@ -24,7 +24,7 @@ import "./settings.css";
 
 type Saved = Partial<Settings>;
 type Page = "appearance" | "animator" | "timing" | "sources" | "declutter" | "transfer" | "updates";
-export type Playing = { uri: string; title: string; artist?: string; artwork?: string };
+export type Playing = { uri: string; title?: string; artist?: string; artwork?: string };
 type PageProps = { settings: Settings; change: (patch: Saved) => void };
 
 const TITLES: Record<Page, string> = {
@@ -597,8 +597,8 @@ function useKeyFocus() {
   }, []);
 }
 
-export function SettingsScreen({ saved, onSave, playing }: {
-  saved: Saved; onSave: (saved: Saved) => void; playing?: Playing;
+export function SettingsScreen({ saved, onSave, playing, live }: {
+  saved: Saved; onSave: (saved: Saved) => void; playing?: Playing; live?: LiveSong;
 }) {
   const [page, setPage] = useState(currentPage);
   const places = useRef(new Map<string, number>());
@@ -638,7 +638,7 @@ export function SettingsScreen({ saved, onSave, playing }: {
         <button type="button" className="phone-icon" aria-label="Back" onClick={back}><Centred icon={ArrowLeft} size={22} /></button>
         <h1>{inside ? TITLES[page] : "Lyssna Settings"}</h1>
       </header>
-      <SampleSong value={{ title: playing?.title || "Preview", artist: playing?.artist || "Lyssna", cover }}>
+      <SampleSong value={{ title: playing?.title || "Preview", artist: playing?.artist || "Lyssna", cover, live }}>
         <div key={page} className={`phone-page ${leaving.current ? "back" : ""}`}>
           {page === "appearance" ? <Appearance {...props} />
             : page === "animator" ? <Animator {...props} />
