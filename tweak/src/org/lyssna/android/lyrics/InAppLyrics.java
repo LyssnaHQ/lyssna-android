@@ -95,13 +95,13 @@ public final class InAppLyrics {
         return MissingLyrics.fallbackSingle(single);
     }
 
-    /** Drops the quiz, keeps About the song under About the artist, and adds the lyrics card Spotify leaves out for some songs. */
+    /** Drops the quiz, puts lyrics first and About the song under About the artist, and adds the lyrics card Spotify leaves out for some songs. */
     public static Iterable<?> arrangeSections(Iterable<?> sections, Object track) {
         try {
             Class<?> type = Class.forName("com.spotify.scrollsita.v1.Section");
             Method kind = type.getMethod("K");
             List<Object> listed = new ArrayList<>();
-            boolean hasLyrics = false;
+            Object lyrics = null;
             Object artist = null;
             Object aboutSong = null;
             for (Object section : sections) {
@@ -110,7 +110,7 @@ public final class InAppLyrics {
                     android.util.Log.i("LyssnaLyrics", "Removed the quiz card");
                     continue;
                 }
-                hasLyrics |= "LYRICS".equals(name);
+                if ("LYRICS".equals(name)) lyrics = section;
                 if ("CREATOR_BIO".equals(name)) artist = section;
                 // Spotify's own name for About the song.
                 if ("MARTINI_ENTRY_POINT".equals(name)) aboutSong = section;
@@ -121,17 +121,34 @@ public final class InAppLyrics {
                 listed.add(listed.indexOf(artist) + 1, aboutSong);
             }
             boolean isTrack = String.valueOf(track.getClass().getMethod("uri").invoke(track)).startsWith(TRACK_PREFIX);
-            if (hasLyrics || !isTrack) return listed;
-            Class<?> content = Class.forName("com.spotify.scrollsita.v1.Lyrics");
-            Object lyrics = blank(type);
-            type.getMethod("E0", content).invoke(lyrics, blank(content));
+            if (lyrics == null && !isTrack) return listed;
+            if (lyrics == null) {
+                Class<?> content = Class.forName("com.spotify.scrollsita.v1.Lyrics");
+                lyrics = blank(type);
+                type.getMethod("E0", content).invoke(lyrics, blank(content));
+                android.util.Log.i("LyssnaLyrics", "Spotify listed no lyrics card; added one");
+            }
+            listed.remove(lyrics);
+            for (Object section : listed) keepBelowLyrics(section);
             listed.add(0, lyrics);
-            android.util.Log.i("LyssnaLyrics", "Spotify listed no lyrics card; added one");
             return listed;
         } catch (ReflectiveOperationException error) {
             android.util.Log.w("LyssnaLyrics", "Could not arrange the Now Playing cards", error);
             return sections;
         }
+    }
+
+    /** Spotify can move a card such as Up next to the top partway through a song; stop it one place lower. */
+    private static void keepBelowLyrics(Object section) throws ReflectiveOperationException {
+        Object info = section.getClass().getMethod("J").invoke(section);
+        Object condition = info.getClass().getMethod("o").invoke(info);
+        Object move = condition.getClass().getMethod("p").invoke(condition);
+        boolean moves = (boolean) move.getClass().getMethod("q").invoke(move);
+        if (!moves || (int) move.getClass().getMethod("p").invoke(move) != 0) return;
+        var position = move.getClass().getDeclaredField("targetPosition_");
+        position.setAccessible(true);
+        position.setInt(move, 1);
+        android.util.Log.i("LyssnaLyrics", "Keeping a promoted card below the lyrics");
     }
 
     private static Object blank(Class<?> message) throws ReflectiveOperationException {
