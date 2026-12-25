@@ -71,6 +71,8 @@ declare global {
 
 const mode = new URLSearchParams(location.search).get("mode");
 const fullscreen = mode === "fullscreen";
+/** Matches --card-inset. */
+const CARD_INSET = 16;
 
 function stored(): { saved: Partial<Settings>; song?: Playing } {
   try {
@@ -205,7 +207,7 @@ function AndroidLyrics() {
       const pad = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : (fullscreen ? 40 : 20);
       const basePx = fullscreen
         ? Math.round(settings.lyric_size * 1.6)
-        : Math.max(26, Math.min(34, width * 0.085)) * npvSize;
+        : Math.max(26, Math.min(34, (width - 2 * CARD_INSET) * 0.085)) * npvSize;
       const available = Math.max(0, width - pad - 12);
       if (!available) return;
       const measured = measureWordWidth(widestWord, basePx, font) * 1.08;

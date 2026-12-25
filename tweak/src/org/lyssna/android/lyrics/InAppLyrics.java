@@ -435,6 +435,7 @@ public final class InAppLyrics {
     }
 
     private static final class LyricsPane extends LinearLayout {
+        private static final int CARD_INSET = 16;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private final LyricsWebView view;
@@ -460,12 +461,20 @@ public final class InAppLyrics {
             transport = initial;
             if (!compact) setBackgroundColor(0xff121212);
             view = new LyricsWebView(context, compact ? "npv" : "fullscreen", this::player, close);
-            addView(view, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            var layout = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+            if (compact) {
+                // The card insets its content; reach its edges so a word's glow is not cut off. Matches --card-inset.
+                layout.setMargins(-dp(CARD_INSET), 0, -dp(CARD_INSET), 0);
+                setClipChildren(false);
+                setClipToPadding(false);
+            }
+            addView(view, layout);
         }
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             view.onResume();
+            if (compact && getParent() instanceof ViewGroup holder) holder.setClipChildren(false);
             LyssnaSettingsActivity.addShortcut(getContext());
             poll();
         }

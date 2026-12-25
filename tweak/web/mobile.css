@@ -128,6 +128,11 @@ body {
   visibility: hidden;
 }
 
+/* The view reaches this far past the text on each side, to the card's edges, so glow has room. */
+.android-lyrics.npv {
+  --card-inset: 16px;
+}
+
 .android-lyrics.npv .lyric-preview {
   height: 100%;
   margin: 0;
@@ -142,7 +147,7 @@ body {
 }
 
 .android-lyrics.npv .compact > :is(.lyric-scroll, .lyric-pinned-footer) {
-  padding-inline: 4px;
+  padding-inline: calc(var(--card-inset) + 4px);
 }
 
 .android-lyrics.npv .compact > .lyric-pinned-footer {
@@ -150,7 +155,7 @@ body {
 }
 
 .android-lyrics.npv .compact .lyric-scroll {
-  --lyric-size: var(--android-npv-lyric-size, clamp(26px, 8.5cqw, 34px));
+  --lyric-size: var(--android-npv-lyric-size, clamp(26px, calc(8.5cqw - var(--card-inset) * 0.17), 34px));
 }
 
 /* Songs start under the title, just clear of the top fade, instead of halfway down. */
