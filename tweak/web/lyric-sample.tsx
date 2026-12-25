@@ -80,17 +80,18 @@ export function LyricSample({ settings }: { settings: Settings }) {
     () => withEastAsian(fontStack(settings), [title, artist, ...lyrics.lines.map((line) => line.text)].join(" ")),
     [settings, title, artist, lyrics],
   );
+  const phone = useMemo(() => forPhone(settings), [settings]);
   const basePx = useCallback(
-    () => settings.lyric_size * 1.6 * displayScale(screen.width, screen.height),
-    [settings.lyric_size, settings.lyrics_hide_artwork],
+    () => phone.lyric_size * 1.6 * displayScale(screen.width, screen.height),
+    [phone.lyric_size, phone.lyrics_hide_artwork],
   );
   const fitPx = useFittedSize(dock, lyrics, font, basePx);
   useFarLines(dock, "50% 0px", [lyrics, settings]);
   const shown = useMemo((): Settings => ({
-    ...forPhone(settings),
+    ...phone,
     ...(looping ? { lyric_offset_ms: 0, lyric_song_offsets: {} } : {}),
     ...(fitPx ? { lyric_size: fitPx / 1.6 / displayScale(screen.width, screen.height) } : {}),
-  }), [settings, looping, fitPx]);
+  }), [phone, looping, fitPx]);
   const state: AppState = {
     ...emptyState,
     playback: {
