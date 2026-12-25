@@ -114,7 +114,7 @@ public final class LyssnaLyricsClient {
         if (title == null || title.isBlank() || artist == null || artist.isBlank() || durationMs <= 0) {
             return Optional.empty();
         }
-        String term = URLEncoder.encode(title.trim() + " " + primaryArtist(artist), StandardCharsets.UTF_8);
+        String term = URLEncoder.encode(title.trim() + " " + primaryArtist(artist), "UTF-8");
         Optional<String> search = fetchJson(
             "https://itunes.apple.com/search?term=" + term + "&media=music&entity=song&limit=10", false);
         if (search.isEmpty()) return Optional.empty();
@@ -185,7 +185,7 @@ public final class LyssnaLyricsClient {
 
     private String resolveIsrcViaDeezer(String title, String artist, long durationMs) throws IOException {
         if (title == null || title.isBlank() || artist == null || artist.isBlank()) return null;
-        String query = URLEncoder.encode(title.trim() + " " + primaryArtist(artist), StandardCharsets.UTF_8);
+        String query = URLEncoder.encode(title.trim() + " " + primaryArtist(artist), "UTF-8");
         Optional<String> search = fetchJson("https://api.deezer.com/search?q=" + query + "&limit=8", false);
         if (search.isEmpty()) return null;
         long deezerId = matchDeezerSong(search.get(), title, artist, durationMs);
