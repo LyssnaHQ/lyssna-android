@@ -76,7 +76,16 @@ function timingShift(offset: number) {
   return line;
 }
 
+let last: { catalogue: string; lyrics?: Lyrics } | undefined;
+
+/** The same lyrics object for the same catalogue, so a song told again with its cover does not redraw them. */
 export function lyricsFor(song: Song): Lyrics | undefined {
+  const catalogue = JSON.stringify([song.id, song.catalogue]);
+  if (last?.catalogue !== catalogue) last = { catalogue, lyrics: readLyrics(song) };
+  return last.lyrics;
+}
+
+function readLyrics(song: Song): Lyrics | undefined {
   const doc = song.catalogue;
   const instrumental = !!(doc?.instrumental || doc?.song?.instrumental);
   if (doc?.ttml || instrumental) {

@@ -355,7 +355,14 @@ public final class InAppLyrics {
     private record RecentPlayback(Playing state, long observedAt) {}
 
     private record Playing(String id, long positionMs, boolean playing, long duration, String title,
-                           String artist, String album, String artwork, String isrc, MediaController controller) {}
+                           String artist, String album, String artwork, String isrc, MediaController controller) {
+        /** Spotify names a new song before it gives its cover, so what was shown may need showing again. */
+        private boolean describedLike(Playing shown) {
+            return shown != null && id.equals(shown.id) && duration == shown.duration && Objects.equals(title, shown.title)
+                && Objects.equals(artist, shown.artist) && Objects.equals(album, shown.album)
+                && (artwork == null || artwork.equals(shown.artwork));
+        }
+    }
 
     private record HostPlayback(Method track, Method position, Method present, Method value, Method uri,
                                 Method duration, Method playing, Method paused, Method metadata) {
@@ -603,6 +610,9 @@ public final class InAppLyrics {
         private final Runnable poll = this::poll;
         private final LyricsWebView view;
         private String key;
+        private Playing current;
+        private Playing shown;
+        private String lyrics;
         private Future<?> lookup;
         private boolean answered;
         private long retryAt;
@@ -621,12 +631,14 @@ public final class InAppLyrics {
             if (lookup != null) lookup.cancel(true);
             lookup = null;
             key = null;
+            shown = null;
         }
 
         private void poll() {
             main.postDelayed(poll, 250);
             Playing playing = playback(null);
             if (playing == null) return;
+            current = playing;
             lastPlayback = new RecentPlayback(playing, SystemClock.elapsedRealtime());
             List<String> sources = LyssnaPreferences.sources(view.getContext());
             String next = playing.id() + sources + LyssnaPreferences.cacheRound();
@@ -637,34 +649,39 @@ public final class InAppLyrics {
                 retryAt = 0;
                 Answer known = CATALOGUE.get(next);
                 answered = known != null && known.fresh();
-                show(playing, answered ? known.lyrics() : Optional.empty());
+                lyrics = answered ? known.lyrics().orElse(null) : null;
+                shown = null;
             }
+            if (!playing.describedLike(shown)) show();
             view.setPlayback(playing.positionMs(), playing.playing(), playing.duration());
             if (answered || lookup != null || SystemClock.elapsedRealtime() < retryAt) return;
             lookup = NETWORK.submit(() -> {
                 try {
                     LyricSources.Result result = find(view.getContext(), playing.id(), next, sources, playing);
-                    main.post(() -> finished(next, playing, result.document(), result.complete()));
+                    main.post(() -> finished(next, result.document(), result.complete()));
                 } catch (CancellationException ignored) {
                     // Another song took over.
                 } catch (IOException | RuntimeException error) {
                     android.util.Log.w("LyssnaLyrics", "The preview's lyrics could not be read", error);
-                    main.post(() -> finished(next, playing, Optional.empty(), false));
+                    main.post(() -> finished(next, Optional.empty(), false));
                 }
             });
         }
 
-        private void finished(String asked, Playing playing, Optional<String> lyrics, boolean complete) {
+        private void finished(String asked, Optional<String> found, boolean complete) {
             if (!asked.equals(key)) return;
             lookup = null;
             answered = complete;
             retryAt = SystemClock.elapsedRealtime() + RETRY_AFTER_MS;
-            if (lyrics.isPresent()) show(playing, lyrics);
+            if (found.isEmpty()) return;
+            lyrics = found.get();
+            show();
         }
 
-        private void show(Playing playing, Optional<String> lyrics) {
+        private void show() {
+            shown = current;
             try {
-                view.setSong(describe(playing.id(), lyrics.isPresent() ? "ready" : "loading", playing, lyrics.orElse(null)));
+                view.setSong(describe(current.id(), lyrics != null ? "ready" : "loading", current, lyrics));
             } catch (JSONException error) {
                 android.util.Log.w("LyssnaLyrics", "Could not read the catalogue data", error);
             }
@@ -701,6 +718,7 @@ public final class InAppLyrics {
         private boolean placed;
         private boolean asleep;
         private JSONObject song;
+        private Playing shown;
 
         private LyricsPane(Context context, boolean compact, Playing initial, Runnable close) {
             super(context);
@@ -828,6 +846,7 @@ public final class InAppLyrics {
             }
             if (compact && cardHidden != LyssnaPreferences.hidesCard(getContext())) setCardVisible(cardWanted);
             if (transport != null && transport.id().equals(id)) {
+                if (!transport.describedLike(shown)) showSong();
                 if (!asleep) view.setPlayback(transport.positionMs(), transport.playing(), transport.duration());
                 if (extras != null) extras.setPlayback(transport.positionMs(), transport.playing(), transport.duration());
             }
@@ -872,6 +891,7 @@ public final class InAppLyrics {
         }
 
         private void showSong() {
+            shown = transport;
             try {
                 song = describe(requestedTrack, status, transport, catalogue);
                 if (!asleep) view.setSong(song);
