@@ -18,8 +18,8 @@ const PHONE_SIZE = 20;
 export const DESKTOP_SIZE = 36;
 
 export const FONTS = [
-  ["Metropolis", "Metropolis", 'Metropolis, "Lyssna Vazirmatn", sans-serif'],
   ["", "Inter", '"Inter Variable", "Lyssna Vazirmatn", sans-serif'],
+  ["Metropolis", "Metropolis", 'Metropolis, "Lyssna Vazirmatn", sans-serif'],
   ["sans-serif", "System", "sans-serif"],
   ["serif", "Serif", "serif"],
   ["monospace", "Monospaced", "monospace"],
@@ -36,7 +36,7 @@ export const DEFAULTS = {
   lyrics_hide_artwork: true,
   lyrics_artwork_right: false,
   lyrics_pinned_footer: "no_writers",
-  lyric_font: "Metropolis",
+  lyric_font: "",
   lyric_size: DESKTOP_SIZE,
   lyrics_word_filter: "off",
   lyrics_right_align: false,

@@ -10,12 +10,13 @@ import type { Line, Lyrics, LyssnaCredit, PlayerRequest, Track, Word } from "@de
 import { parseLocalTtml } from "@ttml";
 import { clean, fontStack, forPhone, withDefaults, type Settings } from "./preferences";
 import { SettingsScreen, type Playing } from "./settings";
-import "@fontsource-variable/inter";
+import "@fontsource-variable/inter/opsz.css";
 import "@fontsource/metropolis/latin-400.css";
 import "@fontsource/metropolis/latin-500.css";
 import "@fontsource/metropolis/latin-600.css";
 import "@fontsource/metropolis/latin-700.css";
 import "@fontsource/metropolis/latin-800.css";
+import "@desktop/vazirmatn.css";
 import "@desktop/styles.css";
 import "@desktop/fullscreen-lyrics.css";
 import "@desktop/settings.css";
