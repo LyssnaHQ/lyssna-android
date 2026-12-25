@@ -643,7 +643,7 @@ export function SettingsScreen({ saved, onSave, onReset, playing, live }: {
   const inside = isPage(page);
   const back = () => (inside ? history.back() : window.LyssnaAndroid?.close());
   const props = { settings, change };
-  const cover = playing?.artwork?.startsWith("https://") ? playing.artwork : SAMPLE_COVER;
+  const cover = /^(https:\/\/|data:image\/)/.test(playing?.artwork ?? "") ? playing!.artwork! : SAMPLE_COVER;
   return (
     <main className="phone-settings" style={{ "--cover-art": `url("${cover}")` } as React.CSSProperties}>
       <header>

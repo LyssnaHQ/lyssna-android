@@ -3,6 +3,7 @@ package org.lyssna.android.lyrics;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -11,6 +12,7 @@ import android.media.session.PlaybackState;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Base64;
 import android.util.LruCache;
 import android.view.View;
 import android.view.ViewGroup;
@@ -20,6 +22,7 @@ import android.widget.LinearLayout;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -254,7 +257,7 @@ public final class InAppLyrics {
             var current = new Playing(id, position, playing, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION),
                 metadata.getString(MediaMetadata.METADATA_KEY_TITLE), metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
                 metadata.getString(MediaMetadata.METADATA_KEY_ALBUM),
-                artworkUrl(metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)),
+                sessionArtwork(metadata),
                 null,
                 controller);
             if (playing) return current;
@@ -267,6 +270,32 @@ public final class InAppLyrics {
         if (uri == null) return null;
         String id = uri.startsWith(TRACK_PREFIX) ? uri.substring(TRACK_PREFIX.length()) : uri;
         return TRACK_ID.matcher(id).matches() ? id : null;
+    }
+
+    private static String sessionArtwork(MediaMetadata metadata) {
+        for (String key : List.of(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_ART_URI,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)) {
+            String url = artworkUrl(metadata.getString(key));
+            if (url != null) return url;
+        }
+        return null;
+    }
+
+    /** The cover Spotify gives Android for its media controls, as a data URL. */
+    private static String picture(Playing playing) {
+        MediaMetadata metadata = playing.controller() == null ? null : playing.controller().getMetadata();
+        if (metadata == null || !playing.id().equals(trackId(metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_URI)))
+            && !playing.id().equals(trackId(metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)))) return null;
+        for (String key : List.of(MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON)) {
+            Bitmap cover = metadata.getBitmap(key);
+            if (cover == null) continue;
+            var jpeg = new ByteArrayOutputStream();
+            if (cover.compress(Bitmap.CompressFormat.JPEG, 88, jpeg)) {
+                return "data:image/jpeg;base64," + Base64.encodeToString(jpeg.toByteArray(), Base64.NO_WRAP);
+            }
+        }
+        return null;
     }
 
     private static String artworkUrl(String raw) {
@@ -616,6 +645,8 @@ public final class InAppLyrics {
         private Future<?> lookup;
         private boolean answered;
         private long retryAt;
+        /** Stands in while Spotify gives no address for the cover, as before its player has been opened. */
+        private String picture;
 
         SongFeed(LyricsWebView view) {
             this.view = view;
@@ -651,6 +682,11 @@ public final class InAppLyrics {
                 answered = known != null && known.fresh();
                 lyrics = answered ? known.lyrics().orElse(null) : null;
                 shown = null;
+                picture = null;
+            }
+            if (playing.artwork() == null && picture == null) {
+                picture = picture(playing);
+                if (picture != null) shown = null;
             }
             if (!playing.describedLike(shown)) show();
             view.setPlayback(playing.positionMs(), playing.playing(), playing.duration());
@@ -681,7 +717,9 @@ public final class InAppLyrics {
         private void show() {
             shown = current;
             try {
-                view.setSong(describe(current.id(), lyrics != null ? "ready" : "loading", current, lyrics));
+                JSONObject song = describe(current.id(), lyrics != null ? "ready" : "loading", current, lyrics);
+                if (current.artwork() == null && picture != null) song.put("artwork", picture);
+                view.setSong(song);
             } catch (JSONException error) {
                 android.util.Log.w("LyssnaLyrics", "Could not read the catalogue data", error);
             }

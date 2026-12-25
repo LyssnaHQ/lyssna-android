@@ -114,7 +114,7 @@ export function LyricSample({ settings }: { settings: Settings }) {
       <div className="lyric-sample">
         <div className="android-lyrics immersive">
           <LyricsPage
-            key={live?.song.id ?? "sample"}
+            key={live?.song.id ?? cover}
             state={state} onPlayer={ignore} onAlbum={ignore} onArtist={ignore} onImport={ignore} onRetry={ignore}
             onSave={ignore} immersive
           >
