@@ -53,6 +53,7 @@ await build({
           ["DESKTOP-LICENSE.txt", resolve(desktop, "LICENSE")],
           ["DESKTOP-THIRD-PARTY-NOTICES.txt", resolve(desktop, "THIRD_PARTY_NOTICES.md")],
           ["INTER-LICENSE.txt", resolve(desktop, "node_modules/@fontsource-variable/inter/LICENSE")],
+          ["NOTO-SANS-CJK-LICENSE.txt", resolve(root, "node_modules/@fontsource-variable/noto-sans-jp/LICENSE")],
           ["TTML-PARSER-LICENSE.txt", resolve(parser, "LICENSE")],
         ]) {
           this.emitFile({ type: "asset", fileName, source: readFileSync(path, "utf8") });

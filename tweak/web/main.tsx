@@ -9,6 +9,7 @@ import type { AppState } from "@desktop/state";
 import type { Line, Lyrics, LyssnaCredit, LyssnaReviewer, PlayerRequest, Track, Word } from "@desktop/types";
 import { parseLocalTtml } from "@ttml";
 import { clean, fontStack, forPhone, withDefaults, type Settings } from "./preferences";
+import { DETAIL_FONT, withEastAsian } from "./fonts";
 import { SettingsScreen, type Playing } from "./settings";
 import "@fontsource-variable/inter/opsz.css";
 import "@fontsource/metropolis/latin-400.css";
@@ -202,7 +203,11 @@ function AndroidLyrics() {
   const [clock, setClock] = useState({ position: 0, duration: 0, playing: false, at: Date.now(), revision: 0 });
   const [saved, setSaved] = useState(() => stored().saved);
   const settings = useMemo(() => forPhone(withDefaults(saved)), [saved]);
-  const font = fontStack(settings);
+  const text = useMemo(
+    () => [song.title, song.artist, ...(lyrics?.lines.map((line) => line.text) ?? [])].join(" "),
+    [song.title, song.artist, lyrics],
+  );
+  const font = withEastAsian(fontStack(settings), text);
   const npvSize = settings.lyric_size / 20;
   useBackgroundBrightness(settings.lyrics_background_brightness);
   const containerRef = useRef<HTMLElement>(null);
@@ -356,6 +361,7 @@ function AndroidLyrics() {
     );
   }
   const style = {
+    fontFamily: withEastAsian(DETAIL_FONT, text),
     "--lyric-font": font,
     ...(!fullscreen && fitPx ? { "--android-npv-lyric-size": `${fitPx}px` } : {}),
   } as CSSProperties;

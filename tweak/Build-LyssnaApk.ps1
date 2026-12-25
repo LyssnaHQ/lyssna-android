@@ -44,6 +44,9 @@ if ((Get-FileHash -LiteralPath $editor -Algorithm SHA256).Hash -ne $editorHash) 
 Push-Location -LiteralPath $root
 try {
     Invoke-BuildTool '.\gradlew.bat' @(':lyrics:assembleRelease')
+    if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'web\node_modules'))) {
+        Invoke-BuildTool npm @('ci', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', (Join-Path $PSScriptRoot 'web'))
+    }
     $web = Join-Path $staging 'web'
     Invoke-BuildTool node @((Join-Path $PSScriptRoot 'web\build.mjs'), $DesktopSource, $TtmlSource, $web)
     if (Test-Path -LiteralPath $inputPath -PathType Leaf) {
