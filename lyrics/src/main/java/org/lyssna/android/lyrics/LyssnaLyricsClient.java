@@ -14,7 +14,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -28,7 +30,7 @@ public final class LyssnaLyricsClient {
     private static final Pattern ISRC_PATTERN = Pattern.compile("[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}");
     private static final int MAX_BYTES = 1024 * 1024;
     private static final int MAX_DIFFICULTY = 28;
-    private static final long RETRY_AFTER_MS = 30_000;
+    private static final long RETRY_AFTER_MS = 5_000;
     private static final Object INSTALL_LOCK = new Object();
     private static String cachedInstall;
     private static boolean installLoaded;
@@ -87,6 +89,34 @@ public final class LyssnaLyricsClient {
             query.append(query.length() == 0 ? "?" : "&").append("duration_ms=").append(durationMs);
         }
         return fetchJson(API + "/v1/lyrics/spotify/" + trackId + query, true);
+    }
+
+    /** What Lyssna knows about a Spotify track: the ID of its song there, if that has lyrics, and its ISRCs. */
+    public record Recording(String songId, List<String> isrcs) {}
+
+    /** Finds a track's recording, which another release's Spotify ID may already have lyrics for. */
+    public Optional<Recording> identify(String trackId) throws IOException {
+        Optional<String> answer = fetchJson(API + "/v1/tracks/spotify/" + trackId, true);
+        if (answer.isEmpty()) return Optional.empty();
+        try {
+            JSONObject track = new JSONObject(answer.get());
+            JSONObject song = track.optJSONObject("song");
+            boolean known = song != null && (song.optBoolean("has_lyrics") || song.optBoolean("instrumental"));
+            var isrcs = new ArrayList<String>();
+            JSONArray codes = track.optJSONArray("isrcs");
+            for (int i = 0; codes != null && i < codes.length(); i++) {
+                String code = normalizeIsrc(codes.optString(i));
+                if (code != null) isrcs.add(code);
+            }
+            return Optional.of(new Recording(known ? song.optString("id", null) : null, isrcs));
+        } catch (JSONException error) {
+            throw new IOException("Invalid track response", error);
+        }
+    }
+
+    /** Fetches a catalogue song's document by its Lyssna ID. */
+    public Optional<String> loadSongDocument(String songId) throws IOException {
+        return fetchJson(API + "/v1/lyrics/lyssna/" + URLEncoder.encode(songId, "UTF-8"), true);
     }
 
     /** Resolves an ISRC from track metadata or Deezer search. */
@@ -270,6 +300,9 @@ public final class LyssnaLyricsClient {
                 String install = installHeader();
                 if (install != null) {
                     connection.setRequestProperty("Lyssna-Install", install);
+                } else if (isPublishableKey()) {
+                    // Without an install the catalogue answers 404 even for songs it has.
+                    throw new IOException("This install is not registered with Lyssna yet");
                 }
             }
             try {

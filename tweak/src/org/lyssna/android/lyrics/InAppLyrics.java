@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -40,8 +41,10 @@ public final class InAppLyrics {
     private static final String TRACK_PREFIX = "spotify:track:";
     private static final Pattern TRACK_ID = Pattern.compile("[A-Za-z0-9]{22}");
     private static final List<WeakReference<MediaController>> CONTROLLERS = new ArrayList<>();
-    private static final ExecutorService NETWORK = Executors.newSingleThreadExecutor();
-    private static final LruCache<String, Optional<String>> CATALOGUE = new LruCache<>(32);
+    private static final ExecutorService NETWORK = Executors.newFixedThreadPool(3);
+    private static final LruCache<String, Answer> CATALOGUE = new LruCache<>(32);
+    private static final long MISS_LIFETIME_MS = 5 * 60_000;
+    private static final long[] RETRY_MS = {3_000, 10_000, 30_000, 60_000};
     private static volatile Object playerState;
     private static volatile RecentPlayback lastPlayback;
 
@@ -243,6 +246,12 @@ public final class InAppLyrics {
         }
     }
 
+    private record Answer(Optional<String> lyrics, long at) {
+        private boolean fresh() {
+            return lyrics.isPresent() || SystemClock.elapsedRealtime() - at < MISS_LIFETIME_MS;
+        }
+    }
+
     private record RecentPlayback(Playing state, long observedAt) {}
 
     private record Playing(String id, long positionMs, boolean playing, long duration, String title,
@@ -355,7 +364,10 @@ public final class InAppLyrics {
         private final Playing song;
         private final List<String> sources;
         private String isrc;
-        private boolean resolved;
+        private LyssnaLyricsClient.Recording recording;
+        private IOException unidentified;
+        private boolean identified;
+        private boolean guessed;
         private boolean appleAnswered;
 
         private SourceLoader(LyssnaLyricsClient client, String id, Playing song, List<String> sources) {
@@ -372,19 +384,28 @@ public final class InAppLyrics {
                 case "lyssna" -> {
                     boolean withApple = LyricSources.catalogueCoversApple(sources);
                     Optional<String> lyrics = client.loadSpotifyDocument(id, isrc, duration, !withApple);
-                    if (lyrics.isEmpty() && isrc == null && resolveIsrc() != null) {
-                        lyrics = client.loadSpotifyDocument(id, isrc, duration, !withApple);
+                    if (isrc == null && !lyrics.map(LyricsPane::isLyssnaSource).orElse(false)) {
+                        identify();
+                        if (recording != null && recording.songId() != null) {
+                            Optional<String> song = client.loadSongDocument(recording.songId());
+                            if (song.isPresent()) return song;
+                        }
+                        if (lyrics.isEmpty() && resolveIsrc() != null) {
+                            lyrics = client.loadSpotifyDocument(id, isrc, duration, !withApple);
+                        }
+                        if (lyrics.isEmpty() && unidentified != null) throw unidentified;
                     }
                     appleAnswered = withApple && lyrics.isPresent();
                     return lyrics;
                 }
                 case "apple" -> {
-                    if (song == null || appleAnswered) return Optional.empty();
-                    return client.loadAppleTrackDocument(resolveIsrc(), song.title(), song.artist(), duration);
+                    if (appleAnswered) return Optional.empty();
+                    return client.loadAppleTrackDocument(resolveIsrc(), song == null ? null : song.title(),
+                        song == null ? null : song.artist(), duration);
                 }
                 case "lrcred" -> {
-                    return song == null || resolveIsrc() == null ? Optional.empty()
-                        : client.loadLrcRedDocument(isrc, song.title(), song.artist(), duration);
+                    return resolveIsrc() == null ? Optional.empty()
+                        : client.loadLrcRedDocument(isrc, null, null, duration);
                 }
                 default -> {
                     return Optional.empty();
@@ -392,10 +413,22 @@ public final class InAppLyrics {
             }
         }
 
+        private void identify() {
+            if (identified) return;
+            identified = true;
+            try {
+                recording = client.identify(id).orElse(null);
+                if (recording != null && !recording.isrcs().isEmpty()) isrc = recording.isrcs().get(0);
+            } catch (IOException error) {
+                unidentified = error;
+            }
+        }
+
         private String resolveIsrc() throws IOException {
-            if (isrc == null && !resolved && song != null) {
+            if (isrc == null) identify();
+            if (isrc == null && !guessed && song != null) {
                 isrc = client.resolveIsrc(null, song.title(), song.artist(), song.duration());
-                resolved = true;
+                guessed = true;
             }
             return isrc;
         }
@@ -414,6 +447,8 @@ public final class InAppLyrics {
         private Future<?> lookup;
         private String catalogue;
         private String status = "loading";
+        private long retryAt;
+        private int retries;
         private Playing transport;
         private int savedCardHeight = Integer.MIN_VALUE;
         private int savedTopMargin;
@@ -480,13 +515,16 @@ public final class InAppLyrics {
                 requestedKey = key;
                 catalogue = null;
                 status = "loading";
+                retryAt = 0;
+                retries = 0;
                 setCardVisible(true);
                 showSong();
             }
-            if (id != null && lookup == null && status.equals("loading")) {
-                Optional<String> cached = CATALOGUE.get(key);
-                if (cached != null) {
-                    showResult(key, cached, "missing");
+            boolean due = retryAt == 0 ? status.equals("loading") : SystemClock.elapsedRealtime() >= retryAt;
+            if (id != null && lookup == null && due) {
+                Answer cached = CATALOGUE.get(key);
+                if (cached != null && cached.fresh()) {
+                    showResult(key, cached.lyrics(), true);
                 } else {
                     lookup = NETWORK.submit(() -> load(id, key, sources));
                 }
@@ -526,13 +564,17 @@ public final class InAppLyrics {
                 });
                 Playing known = transport;
                 Playing current = known != null && id.equals(known.id()) ? known : playback(id);
-                Optional<String> result = LyricSources.find(sources, new SourceLoader(client, id, current, sources),
+                LyricSources.Result result = LyricSources.find(sources, new SourceLoader(client, id, current, sources),
                     lyrics -> isLyssnaSource(lyrics) || hasWordTiming(lyrics));
-                CATALOGUE.put(key, result);
-                main.post(() -> showResult(key, result, "missing"));
-            } catch (IOException error) {
+                if (result.complete()) {
+                    CATALOGUE.put(key, new Answer(result.document(), SystemClock.elapsedRealtime()));
+                }
+                main.post(() -> showResult(key, result.document(), result.complete()));
+            } catch (CancellationException ignored) {
+                // Another song took over.
+            } catch (IOException | RuntimeException error) {
                 android.util.Log.w("LyssnaLyrics", "The Lyssna catalogue could not be read", error);
-                main.post(() -> showResult(key, Optional.empty(), "error"));
+                main.post(() -> showResult(key, Optional.empty(), false));
             }
         }
 
@@ -558,12 +600,18 @@ public final class InAppLyrics {
             }
         }
 
-        private void showResult(String key, Optional<String> lyrics, String emptyStatus) {
+        private void showResult(String key, Optional<String> lyrics, boolean complete) {
             if (!isAttachedToWindow() || !key.equals(requestedKey)) return;
             lookup = null;
-            catalogue = lyrics.orElse(null);
-            status = lyrics.isPresent() ? "ready" : emptyStatus;
-            setCardVisible(lyrics.isPresent() || !"missing".equals(emptyStatus));
+            retryAt = complete ? 0
+                : SystemClock.elapsedRealtime() + RETRY_MS[Math.min(retries++, RETRY_MS.length - 1)];
+            if (lyrics.isEmpty() && catalogue != null) return;
+            String found = lyrics.orElse(null);
+            String next = found != null ? "ready" : complete ? "missing" : retries == 1 ? "loading" : "error";
+            if (next.equals(status) && Objects.equals(found, catalogue)) return;
+            catalogue = found;
+            status = next;
+            setCardVisible(!status.equals("missing"));
             showSong();
         }
 

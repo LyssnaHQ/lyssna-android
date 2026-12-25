@@ -12,9 +12,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 
 public final class LyricSourcesTest {
     private static Optional<String> find(List<String> order, Map<String, String> documents, List<String> asked)
+        throws IOException {
+        return search(order, documents, asked).document();
+    }
+
+    private static LyricSources.Result search(List<String> order, Map<String, String> documents, List<String> asked)
         throws IOException {
         return LyricSources.find(order, source -> {
             asked.add(source);
@@ -44,6 +50,26 @@ public final class LyricSourcesTest {
             Map.of("lyssna", "fails", "lrcred", "line lrc"), new ArrayList<>()));
         assertThrows(IOException.class, () -> find(LyricSources.ALL, Map.of("apple", "fails"), new ArrayList<>()));
         assertEquals(Optional.empty(), find(List.of(), Map.of(), new ArrayList<>()));
+    }
+
+    @Test
+    public void saysWhenAFailedSourceMayStillHaveBetterLyrics() throws IOException {
+        assertFalse(search(LyricSources.ALL, Map.of("lyssna", "fails", "lrcred", "word lrc"), new ArrayList<>()).complete());
+        assertFalse(search(LyricSources.ALL, Map.of("lyssna", "fails", "apple", "line apple"), new ArrayList<>()).complete());
+        assertTrue(search(LyricSources.ALL, Map.of("lyssna", "word lyssna", "apple", "fails"), new ArrayList<>()).complete());
+        assertTrue(search(LyricSources.ALL, Map.of(), new ArrayList<>()).complete());
+    }
+
+    @Test
+    public void stopsWhenTheSongChanges() {
+        var asked = new ArrayList<String>();
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(CancellationException.class, () -> search(LyricSources.ALL, Map.of(), asked));
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(List.of(), asked);
     }
 
     @Test
