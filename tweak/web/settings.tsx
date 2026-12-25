@@ -333,7 +333,7 @@ function Sources({ settings, change }: PageProps) {
   };
   return (
     <>
-      <Section note="Sources run in order. Word-synced lyrics from a later source beat line-synced ones, except over Lyssna Lyrics.">
+      <Section note="Sources run in order. Word-synced lyrics from Apple Music beat line-synced ones, except over Lyssna Lyrics. lrc.red only fills in when the sources before it have nothing.">
         {order.map((id, index) => {
           const [, title, detail] = SOURCES.find(([source]) => source === id)!;
           return (

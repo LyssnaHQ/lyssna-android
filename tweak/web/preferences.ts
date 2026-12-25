@@ -9,7 +9,7 @@ export type Settings = AppState["settings"] & { canvas_expand?: boolean; lyrics_
 export const SOURCES = [
   ["lyssna", "Lyssna Lyrics", "Approved community syncs. Sends the Spotify ID or ISRC."],
   ["apple", "Apple Music", "Apple Music syncs. Sends the ISRC or song details."],
-  ["lrcred", "lrc.red", "Word sync. Sends the ISRC."],
+  ["lrcred", "lrc.red", "Fills gaps, without its AI syncs. Sends the ISRC."],
 ] as const;
 const SOURCE_IDS: string[] = SOURCES.map(([id]) => id);
 

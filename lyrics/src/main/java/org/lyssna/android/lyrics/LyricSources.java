@@ -22,6 +22,7 @@ public final class LyricSources {
 
     /**
      * Returns the first document that is good enough to stop at, or else the first one found.
+     * lrc.red only fills in for songs the sources before it have no lyrics for.
      * A failing source only fails the lookup when no other source has lyrics.
      */
     public static Result find(List<String> order, Loader loader, Predicate<String> goodEnough)
@@ -30,6 +31,7 @@ public final class LyricSources {
         IOException failure = null;
         for (String source : order) {
             if (Thread.currentThread().isInterrupted()) throw new CancellationException("The song changed");
+            if (source.equals("lrcred") && found.isPresent()) continue;
             try {
                 Optional<String> document = loader.load(source);
                 if (document.isPresent() && goodEnough.test(document.get())) {

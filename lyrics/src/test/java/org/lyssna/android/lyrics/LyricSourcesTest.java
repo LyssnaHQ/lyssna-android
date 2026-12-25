@@ -45,6 +45,17 @@ public final class LyricSourcesTest {
     }
 
     @Test
+    public void prefersLyssnaAndAppleOverLrcRed() throws IOException {
+        for (String source : List.of("lyssna", "apple")) {
+            var asked = new ArrayList<String>();
+            assertEquals(Optional.of("line sync"), find(LyricSources.ALL, Map.of(source, "line sync", "lrcred", "word lrc"), asked));
+            assertEquals(List.of("lyssna", "apple"), asked);
+        }
+        assertEquals(Optional.of("word lyssna"), find(List.of("apple", "lyssna", "lrcred"),
+            Map.of("apple", "line apple", "lyssna", "word lyssna"), new ArrayList<>()));
+    }
+
+    @Test
     public void triesTheNextSourceAfterAFailure() throws IOException {
         assertEquals(Optional.of("line lrc"), find(LyricSources.ALL,
             Map.of("lyssna", "fails", "lrcred", "line lrc"), new ArrayList<>()));

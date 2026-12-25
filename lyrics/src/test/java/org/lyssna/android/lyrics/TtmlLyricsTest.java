@@ -1,7 +1,9 @@
 package org.lyssna.android.lyrics;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -53,5 +55,16 @@ public final class TtmlLyricsTest {
     public void rejectsDocumentTypes() {
         assertThrows(IOException.class,
             () -> TtmlLyrics.parse("<!DOCTYPE tt SYSTEM 'file:///local.xml'><tt/>", 0));
+    }
+
+    @Test
+    public void recognisesSyncsAModelTimed() {
+        String sync = """
+            <tt xmlns="http://www.w3.org/ns/ttml" xmlns:lrc="http://lrc.red/lyric-ttml-internal"%s><body/></tt>
+            """;
+        assertFalse(TtmlLyrics.timedByPerson(sync.formatted(" lrc:byModel=\"true\"")));
+        assertTrue(TtmlLyrics.timedByPerson(sync.formatted(" lrc:byModel=\"false\"")));
+        assertTrue(TtmlLyrics.timedByPerson(sync.formatted("")));
+        assertFalse(TtmlLyrics.timedByPerson("not a sync"));
     }
 }

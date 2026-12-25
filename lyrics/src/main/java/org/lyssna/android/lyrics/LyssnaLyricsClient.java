@@ -211,7 +211,7 @@ public final class LyssnaLyricsClient {
         return -1;
     }
 
-    /** Falls back to lrc.red by ISRC (direct or resolved via Deezer search). */
+    /** Falls back to lrc.red by ISRC (direct or resolved via Deezer search), leaving out its AI syncs. */
     public Optional<String> loadLrcRedDocument(String isrc, String title, String artist, long durationMs) throws IOException {
         String code = normalizeIsrc(isrc);
         if (code == null) {
@@ -219,7 +219,7 @@ public final class LyssnaLyricsClient {
         }
         if (code == null) return Optional.empty();
         Optional<String> ttml = fetchText("https://lrc.red/s/" + code + ".ttml", LRC_RED_AGENT, "application/xml, text/xml, */*");
-        if (ttml.isEmpty() || ttml.get().isBlank()) return Optional.empty();
+        if (ttml.isEmpty() || ttml.get().isBlank() || !TtmlLyrics.timedByPerson(ttml.get())) return Optional.empty();
         try {
             return Optional.of(new JSONObject()
                 .put("source", "lrc.red")

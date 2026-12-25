@@ -19,6 +19,7 @@ import javax.xml.parsers.ParserConfigurationException;
 /** Reads the timed text returned by the Lyssna catalogue. */
 public final class TtmlLyrics {
     private static final String METADATA = "http://www.w3.org/ns/ttml#metadata";
+    private static final String LRC_RED = "http://lrc.red/lyric-ttml-internal";
     private static final Pattern CLOCK = Pattern.compile("(?:(\\d+):)?(\\d+):(\\d+(?:\\.\\d+)?)");
     private static final Pattern ELAPSED = Pattern.compile("(\\d+(?:\\.\\d+)?)(ms|s)");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
@@ -26,7 +27,16 @@ public final class TtmlLyrics {
     private TtmlLyrics() {
     }
 
-    public static Lyrics parse(String xml, long offsetMs) throws IOException {
+    /** Whether an lrc.red sync is one lrc.red does not mark as timed by a model. */
+    static boolean timedByPerson(String xml) {
+        try {
+            return !"true".equals(root(xml).getAttributeNS(LRC_RED, "byModel"));
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
+    private static Element root(String xml) throws IOException {
         if (xml.contains("<!DOCTYPE")) throw new IOException("TTML document types are unsupported");
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
@@ -36,33 +46,38 @@ public final class TtmlLyrics {
                 .parse(new InputSource(new StringReader(xml)))
                 .getDocumentElement();
             if (!"tt".equals(root.getLocalName())) throw new IOException("Invalid TTML root");
-            NodeList bodies = root.getElementsByTagNameNS("*", "body");
-            List<Lyrics.Line> lines = new ArrayList<>();
-            for (int body = 0; body < bodies.getLength(); body++) {
-                NodeList paragraphs = ((Element) bodies.item(body)).getElementsByTagNameNS("*", "p");
-                for (int index = 0; index < paragraphs.getLength(); index++) {
-                    Element paragraph = (Element) paragraphs.item(index);
-                    if (isAnnotation(paragraph)) continue;
-                    LineText line = new LineText();
-                    for (Node child = paragraph.getFirstChild(); child != null; child = child.getNextSibling()) {
-                        line.collect(child, offsetMs, 0);
-                    }
-                    String text = line.text.toString().trim();
-                    if (!text.isEmpty()) {
-                        long start = shifted(time(paragraph.getAttribute("begin")), offsetMs);
-                        if (start < 0) {
-                            for (Lyrics.Word word : line.words) {
-                                start = start < 0 ? word.startMs() : Math.min(start, word.startMs());
-                            }
-                        }
-                        lines.add(new Lyrics.Line(text, start, line.words));
-                    }
-                }
-            }
-            return new Lyrics(lines, false);
+            return root;
         } catch (ParserConfigurationException | SAXException error) {
             throw new IOException("Invalid TTML", error);
         }
+    }
+
+    public static Lyrics parse(String xml, long offsetMs) throws IOException {
+        Element root = root(xml);
+        NodeList bodies = root.getElementsByTagNameNS("*", "body");
+        List<Lyrics.Line> lines = new ArrayList<>();
+        for (int body = 0; body < bodies.getLength(); body++) {
+            NodeList paragraphs = ((Element) bodies.item(body)).getElementsByTagNameNS("*", "p");
+            for (int index = 0; index < paragraphs.getLength(); index++) {
+                Element paragraph = (Element) paragraphs.item(index);
+                if (isAnnotation(paragraph)) continue;
+                LineText line = new LineText();
+                for (Node child = paragraph.getFirstChild(); child != null; child = child.getNextSibling()) {
+                    line.collect(child, offsetMs, 0);
+                }
+                String text = line.text.toString().trim();
+                if (!text.isEmpty()) {
+                    long start = shifted(time(paragraph.getAttribute("begin")), offsetMs);
+                    if (start < 0) {
+                        for (Lyrics.Word word : line.words) {
+                            start = start < 0 ? word.startMs() : Math.min(start, word.startMs());
+                        }
+                    }
+                    lines.add(new Lyrics.Line(text, start, line.words));
+                }
+            }
+        }
+        return new Lyrics(lines, false);
     }
 
     private static boolean isAnnotation(Element element) {
