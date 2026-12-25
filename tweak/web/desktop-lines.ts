@@ -144,5 +144,24 @@ function splitBracketed(line: Line): Line[] {
   ];
 }
 
+const capitalized = (text: string) => text.replace(/\p{L}/u, (letter) => letter.toUpperCase());
+
+function capitalizeFirst(words: Word[]) {
+  const first = words.findIndex((word) => /\p{L}/u.test(word.text));
+  return words.map((word, index) => (index === first ? { ...word, text: capitalized(word.text) } : word));
+}
+
+function capitalizeBackground(line: Line): Line {
+  if (!line.background) return line;
+  return {
+    ...line,
+    text: capitalized(line.text),
+    romanization: line.romanization && capitalized(line.romanization),
+    words: capitalizeFirst(line.words),
+    romanization_words: line.romanization_words && capitalizeFirst(line.romanization_words),
+  };
+}
+
 export const asOnDesktop = (lines: Line[], synced: boolean): Lyrics["lines"] =>
-  synced ? lines.map(spaceWords).map(plainBackground).map(fitToWords).flatMap(splitBracketed) : lines.map(plainBackground);
+  (synced ? lines.map(spaceWords).map(plainBackground).map(fitToWords).flatMap(splitBracketed) : lines.map(plainBackground))
+    .map(capitalizeBackground);
