@@ -4,7 +4,13 @@ param(
     [string]$SpotifyInput,
     [string]$SdkRoot = $env:ANDROID_HOME,
     [string]$DesktopSource,
-    [string]$TtmlSource
+    [string]$TtmlSource,
+    # A release keystore. Without one the APK gets the Android debug key and never updates itself.
+    [string]$Keystore = $env:LYSSNA_KEYSTORE,
+    [string]$KeyAlias = 'lyssna',
+    # Where updates come from and the key they are signed with. Only tests change these.
+    [string]$UpdateBase,
+    [string]$UpdateKey
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,6 +18,12 @@ $root = Split-Path -Parent $PSScriptRoot
 $inputPath = (Resolve-Path -LiteralPath $SpotifyInput).Path
 if (!$DesktopSource) { $DesktopSource = Join-Path (Split-Path -Parent $root) 'Lyssna' }
 if (!$TtmlSource) { $TtmlSource = Join-Path (Split-Path -Parent $root) 'lyssna-lyrics' }
+if ($Keystore) {
+    $Keystore = (Resolve-Path -LiteralPath $Keystore).Path
+    if (!$env:LYSSNA_KEYSTORE_PASSWORD) { throw 'Set LYSSNA_KEYSTORE_PASSWORD to the release keystore password' }
+    if (!$UpdateBase) { $UpdateBase = 'https://updates.lyssna.org' }
+}
+if (!$UpdateKey) { $UpdateKey = Get-Content -LiteralPath (Join-Path $DesktopSource 'config\update-public-key.base64') -Raw }
 if (!$SdkRoot) { $SdkRoot = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 $androidJar = Join-Path $SdkRoot 'platforms\android-36\android.jar'
 $buildTools = Join-Path $SdkRoot 'build-tools\36.0.0'
@@ -21,7 +33,9 @@ $editorHash = 'a9cd40df818845456be6d696de6110c89edf4b0a0580cb83438ed6b25a366e67'
 $merged = Join-Path $work 'spotify-merged.apk'
 $unsigned = Join-Path $work 'lyssna-unsigned.apk'
 $aligned = Join-Path $work 'lyssna-aligned.apk'
-$output = Join-Path $work 'Lyssna-0.1.0.apk'
+$version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must be MAJOR.MINOR.PATCH' }
+$output = Join-Path $work "Lyssna-$version.apk"
 $staging = Join-Path $work ([guid]::NewGuid().ToString('N'))
 
 function Invoke-BuildTool {
@@ -88,6 +102,10 @@ package org.lyssna.android.lyrics;
 
 final class LyssnaConfig {
     static final String API_KEY = "$escapedKey";
+    static final String VERSION = "$version";
+    static final String SPOTIFY = "9.2.4.2659";
+    static final String UPDATES = "$UpdateBase";
+    static final String UPDATE_KEY = "$($UpdateKey.Trim())";
 }
 "@, [Text.UTF8Encoding]::new($false))
     $sources = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src\org\lyssna\android\lyrics') -Filter '*.java'
@@ -100,19 +118,21 @@ final class LyssnaConfig {
     Invoke-BuildTool java $packageArgs
     Invoke-BuildTool (Join-Path $buildTools 'zipalign.exe') @('-P', '16', '-f', '4', $unsigned, $aligned)
 
-    $debugKey = Join-Path $env:USERPROFILE '.android\debug.keystore'
-    if (!(Test-Path -LiteralPath $debugKey)) {
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $debugKey) | Out-Null
-        Invoke-BuildTool keytool @(
-            '-genkeypair', '-keystore', $debugKey, '-storepass', 'android', '-keypass', 'android',
-            '-alias', 'androiddebugkey', '-dname', 'CN=Android Debug,O=Android,C=US',
-            '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10950'
-        )
+    if ($Keystore) {
+        $signing = @('--ks', $Keystore, '--ks-key-alias', $KeyAlias, '--ks-pass', 'env:LYSSNA_KEYSTORE_PASSWORD')
+    } else {
+        $debugKey = Join-Path $env:USERPROFILE '.android\debug.keystore'
+        if (!(Test-Path -LiteralPath $debugKey)) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $debugKey) | Out-Null
+            Invoke-BuildTool keytool @(
+                '-genkeypair', '-keystore', $debugKey, '-storepass', 'android', '-keypass', 'android',
+                '-alias', 'androiddebugkey', '-dname', 'CN=Android Debug,O=Android,C=US',
+                '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10950'
+            )
+        }
+        $signing = @('--ks', $debugKey, '--ks-key-alias', 'androiddebugkey', '--ks-pass', 'pass:android', '--key-pass', 'pass:android')
     }
-    Invoke-BuildTool (Join-Path $buildTools 'apksigner.bat') @(
-        'sign', '--ks', $debugKey, '--ks-key-alias', 'androiddebugkey',
-        '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out', $output, $aligned
-    )
+    Invoke-BuildTool (Join-Path $buildTools 'apksigner.bat') (@('sign') + $signing + @('--out', $output, $aligned))
     Invoke-BuildTool (Join-Path $buildTools 'apksigner.bat') @('verify', '--verbose', $output)
     Invoke-BuildTool (Join-Path $buildTools 'zipalign.exe') @('-c', '-P', '16', '4', $output)
     Get-Item -LiteralPath $output

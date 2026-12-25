@@ -39,12 +39,20 @@ final class LyssnaPreferences {
         for (LyricsWebView view : VIEWS) view.preferencesChanged();
     }
 
+    static void updateChanged() {
+        for (LyricsWebView view : VIEWS) view.updateChanged();
+    }
+
     static void watch(LyricsWebView view) {
         VIEWS.add(view);
     }
 
     static boolean hidesCard(Context context) {
         return read(context).optBoolean("lyrics_hide_npv", true);
+    }
+
+    static boolean checksUpdates(Context context) {
+        return read(context).optBoolean("check_updates", true);
     }
 
     static boolean expandsCanvas(Context context) {

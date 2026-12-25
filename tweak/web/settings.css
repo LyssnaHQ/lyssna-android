@@ -88,6 +88,10 @@
   line-height: 1.3;
 }
 
+.phone-label > small {
+  text-box: trim-both cap alphabetic;
+}
+
 .phone-label > small,
 .phone-note {
   color: #b3b3b3;

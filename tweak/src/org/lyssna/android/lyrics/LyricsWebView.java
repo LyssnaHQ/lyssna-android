@@ -34,6 +34,7 @@ final class LyricsWebView extends WebView {
     private static final String DOMAIN = "appassets.androidplatform.net";
     private static final String PREFIX = "/lyssna-web/";
     private static final String GUIDES = PREFIX + "guide/";
+    private static final String UPDATE = PREFIX + "update/";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final boolean compact;
     private BiConsumer<String, Long> player;
@@ -67,6 +68,11 @@ final class LyricsWebView extends WebView {
                     && path.startsWith(PREFIX) && !path.contains("..")) {
                     if (path.equals(GUIDES + "capitals") || path.equals(GUIDES + "syllables")) {
                         return guide(path.substring(GUIDES.length()));
+                    }
+                    if (path.startsWith(UPDATE)) {
+                        byte[] image = LyssnaUpdates.image(path.substring(UPDATE.length()));
+                        return image == null ? emptyResponse()
+                            : new WebResourceResponse("image/webp", null, new ByteArrayInputStream(image));
                     }
                     try {
                         String asset = path.substring(1);
@@ -196,6 +202,10 @@ final class LyricsWebView extends WebView {
         });
     }
 
+    void updateChanged() {
+        if (ready) send("lyssnaUpdate", LyssnaUpdates.state(getContext()));
+    }
+
     void preferencesChanged() {
         if (ready) send("lyssnaPreferences", LyssnaPreferences.read(getContext()).toString());
     }
@@ -240,6 +250,22 @@ final class LyricsWebView extends WebView {
 
         @JavascriptInterface public void savePreferences(String json) {
             main.post(() -> LyssnaPreferences.save(getContext(), json));
+        }
+
+        /** Runs an update command. The page hears back through lyssnaUpdate. */
+        @JavascriptInterface public void update(String command) {
+            main.post(() -> {
+                switch (command) {
+                    case "state" -> updateChanged();
+                    case "check" -> LyssnaUpdates.check(getContext());
+                    case "download" -> LyssnaUpdates.download(getContext());
+                    case "cancel" -> LyssnaUpdates.cancel();
+                    case "install" -> LyssnaUpdates.install(getContext());
+                    case "dismiss" -> LyssnaUpdates.dismiss(getContext());
+                    case "show" -> UpdateSheet.open(getContext());
+                    default -> { }
+                }
+            });
         }
 
         @JavascriptInterface public void openSettings() {

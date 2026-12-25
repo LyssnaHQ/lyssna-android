@@ -4,7 +4,7 @@ import type { AppState } from "@desktop/state";
 import { parseTransfer, sharedSettings, standalonePreferences, type SettingsTransfer } from "@desktop/transfer-format";
 import { WORD_FILTERS } from "@desktop/word-filter";
 
-export type Settings = AppState["settings"] & { canvas_expand?: boolean; lyrics_caption?: boolean };
+export type Settings = AppState["settings"] & { canvas_expand?: boolean; check_updates?: boolean; lyrics_caption?: boolean };
 
 export const SOURCES = [
   ["lyssna", "Lyssna Lyrics", "Approved community syncs. Sends the Spotify ID or ISRC."],
@@ -67,6 +67,7 @@ export const DEFAULTS = {
   lyrics_hide_npv: true,
   lyrics_caption: true,
   canvas_expand: true,
+  check_updates: true,
 } satisfies Partial<Settings>;
 
 const CHOICES: Record<string, readonly string[]> = {

@@ -76,6 +76,7 @@ final class PackageLyssna {
     private static final String NOW_PLAYING_LYRICS = "Lp/s6g0;";
     private static final String ADDON = "Lorg/lyssna/android/lyrics/InAppLyrics;";
     private static final String SETTINGS_ACTIVITY = "org.lyssna.android.lyrics.LyssnaSettingsActivity";
+    private static final String STARTUP = "org.lyssna.android.lyrics.LyssnaStartup";
     private static final String ICON = "res/drawable-nodpi/lyssna_mark.png";
     private static final Pattern SIGNATURE_FILE = Pattern.compile("META-INF/(?:MANIFEST\\.MF|[^/]+\\.(?:SF|RSA|DSA|EC))");
 
@@ -173,6 +174,7 @@ final class PackageLyssna {
             }
         }
         addSettingsActivity(application);
+        addUpdates(manifest, application);
         manifest.refreshFull();
         apk.keepManifestChanges();
         addFile(apk, ICON, Files.readAllBytes(icon));
@@ -192,6 +194,15 @@ final class PackageLyssna {
         var keyboard = activity.getOrCreateAndroidAttribute("windowSoftInputMode", 0x0101022b);
         keyboard.setValueType(ValueType.HEX);
         keyboard.setData(0x10);
+    }
+
+    private static void addUpdates(com.reandroid.arsc.chunk.xml.AndroidManifestBlock manifest, ResXmlElement application) {
+        manifest.addUsesPermission("android.permission.REQUEST_INSTALL_PACKAGES");
+        manifest.addUsesPermission("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION");
+        var provider = application.newElement("provider");
+        provider.getOrCreateAndroidAttribute("name", 0x01010003).setValueAsString(STARTUP);
+        provider.getOrCreateAndroidAttribute("authorities", 0x01010018).setValueAsString(LYSSNA_PACKAGE + ".startup");
+        provider.getOrCreateAndroidAttribute("exported", 0x01010010).setValueAsBoolean(false);
     }
 
     private static void replaceSplashIcon(ApkModule apk, int iconResId) throws IOException {

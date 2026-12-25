@@ -15,6 +15,7 @@ import { clean, fontStack, forPhone, withDefaults, type Settings } from "./prefe
 import { DETAIL_FONT, withEastAsian } from "./fonts";
 import { Header, Transport as PlayerControls, type Controls } from "./player";
 import { SettingsScreen, type Playing } from "./settings";
+import { UpdateSheet, type UpdateState } from "./update";
 import { enter, holdEntrance, leave, type Places } from "./stage-motion";
 import "@fontsource-variable/inter/opsz.css";
 import "@fontsource/metropolis/latin-400.css";
@@ -62,6 +63,8 @@ type AndroidHost = {
   preferences(): string;
   savePreferences(json: string): void;
   openSettings(): void;
+  /** Runs an update command, answered through lyssnaUpdate. */
+  update(command: string): void;
   importSettings(): void;
   exportSettings(json: string): void;
   clearCache(): void;
@@ -82,6 +85,8 @@ declare global {
     lyssnaControls?: (controls: Controls) => void;
     lyssnaPreferences?: (saved: unknown) => void;
     lyssnaImport?: (text: string, error?: string) => void;
+    lyssnaUpdate?: (state: UpdateState) => void;
+    lyssnaClose?: () => void;
     lyssnaExported?: (notice: string) => void;
   }
 }
@@ -418,4 +423,7 @@ function AndroidSettings() {
 }
 
 if (mode === "settings") document.documentElement.dataset.screen = "settings";
-createRoot(document.getElementById("root")!).render(mode === "settings" ? <AndroidSettings /> : <AndroidLyrics />);
+if (mode === "settings" || mode === "update") window.LyssnaAndroid?.ready();
+createRoot(document.getElementById("root")!).render(
+  mode === "settings" ? <AndroidSettings /> : mode === "update" ? <UpdateSheet /> : <AndroidLyrics />,
+);

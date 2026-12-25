@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ChevronRight, Layers, ListFilter, Palette, Timer, type LucideIcon,
+  ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ChevronRight, Download, Layers, ListFilter, Palette, Timer, type LucideIcon,
 } from "lucide-react";
 import {
   ANIMATOR_PARAMETERS, ANIMATOR_PRESETS, ANIMATOR_PRESET_LABELS, animatorValues, choosePreset, deletePreset,
@@ -12,10 +12,11 @@ import { WORD_FILTERS } from "@desktop/word-filter";
 import {
   clean, DEFAULTS, DESKTOP_SIZE, FONTS, readTransfer, SOURCES, withDefaults, writeTransfer, type Settings,
 } from "./preferences";
+import { useUpdate } from "./update";
 import "./settings.css";
 
 type Saved = Partial<Settings>;
-type Page = "appearance" | "animator" | "timing" | "sources" | "declutter" | "transfer";
+type Page = "appearance" | "animator" | "timing" | "sources" | "declutter" | "transfer" | "updates";
 export type Playing = { uri: string; title: string };
 
 const PAGES: [Page, string, LucideIcon][] = [
@@ -24,6 +25,7 @@ const PAGES: [Page, string, LucideIcon][] = [
   ["sources", "Sources", Layers],
   ["declutter", "Spotify declutter", ListFilter],
   ["transfer", "Settings transfer", ArrowLeftRight],
+  ["updates", "Updates", Download],
 ];
 const TITLES = new Map<string, string>([
   ...PAGES.map(([id, title]) => [id, title] as const),
@@ -393,6 +395,41 @@ function Declutter({ settings, change }: PageProps) {
   );
 }
 
+function Updates({ settings, change }: PageProps) {
+  const update = useUpdate();
+  if (!update) return null;
+  const { release, phase } = update;
+  const act = (command: string) => window.LyssnaAndroid?.update(command);
+  const busy = phase === "checking" || phase === "downloading" || phase === "installing";
+  return (
+    <Section
+      note={update.supported ? "Updates come from Lyssna and are checked against its signature. Nothing downloads until you press Update."
+        : "This copy was built from source, so it is updated by building it again."}
+    >
+      <div className="phone-row">
+        <span className="phone-label">
+          <span>Lyssna {update.version}</span><small>Spotify {update.spotify}</small>
+        </span>
+      </div>
+      {update.supported && (
+        <>
+          <Switch
+            label="Check for updates automatically" checked={settings.check_updates !== false}
+            onChange={(check_updates) => change({ check_updates })}
+          />
+          {release && (
+            <Link label={update.installed ? `What’s new in Lyssna ${release.version}` : `Update to Lyssna ${release.version}`} onClick={() => act("show")} />
+          )}
+          <Action
+            label={phase === "checking" ? "Checking…" : update.problem || (phase === "current" ? "Lyssna is up to date" : "Check now")}
+            disabled={busy} onClick={() => act("check")}
+          />
+        </>
+      )}
+    </Section>
+  );
+}
+
 function Transfer({ saved, replace }: { saved: Saved; replace: (saved: Saved) => void }) {
   const [notice, setNotice] = useState("");
   useEffect(() => {
@@ -455,6 +492,7 @@ export function SettingsScreen({ saved, onSave, playing }: {
         : page === "timing" ? <Timing {...props} playing={playing} />
         : page === "sources" ? <Sources {...props} />
         : page === "declutter" ? <Declutter {...props} />
+        : page === "updates" ? <Updates {...props} />
         : page === "transfer" ? <Transfer saved={saved} replace={onSave} />
         : (
           <Section>

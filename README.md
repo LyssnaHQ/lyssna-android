@@ -12,7 +12,7 @@ The build imports the desktop lyrics renderer from [lyssna-app](https://github.c
 .\tweak\Build-LyssnaApk.ps1 -SpotifyInput 'C:\path\to\spotify-apks'
 ```
 
-The script writes `build/tweak/Lyssna-0.1.0.apk`, signed with the Android debug key. Its package ID is `org.lyssna.android`, so it installs beside Spotify.
+The script writes `build/tweak/Lyssna-<version>.apk`, using the version in `VERSION`, signed with the Android debug key. Its package ID is `org.lyssna.android`, so it installs beside Spotify.
 
 The player and the fullscreen lyrics use Lyssna's synced lyrics and contributor credits. When the catalogue has no match, the lyrics view says so. The microphone button beside the queue opens the fullscreen lyrics, and the current lines show above the song title. Tap a Canvas video in Now Playing to open it in a larger view when the track exposes a video URL.
 
@@ -22,9 +22,29 @@ Open settings from the ⋯ button on the fullscreen lyrics, or hold the Lyssna i
 
 - **Appearance:** background, artwork, credits, font, size, letter case, duet layout, Highlighter, Space Gravity, Lyric pulse, translations, romanization, snowfall and animator presets.
 - **Timing:** scrolling, word timing estimates, and a delay for all songs or the current one.
-- **Sources:** turn Lyssna Lyrics, Apple Music and lrc.red on or off and set their order.
+- **Sources:** turn Lyssna Lyrics, Apple Music and lrc.red on or off and set their order. lrc.red only fills gaps, and its AI syncs are never used.
 - **Spotify declutter:** show the Now Playing lyrics card (off by default), hide the lines above the song title, or stop a tap from expanding Canvas.
 - **Settings transfer:** import and export the same settings file Lyssna for desktop uses.
+- **Updates:** the installed versions of Lyssna and Spotify, and whether to check for new ones.
+
+## Updates
+
+A release build asks `updates.lyssna.org` for a new version when it starts and every six hours after that. A strip above the mini player says one is out; tapping it shows the release notes and screenshots, and the X hides it until the next version. Nothing downloads until **Update** is pressed. The app checks the release against Lyssna's Ed25519 key and the APK against the signed size and SHA-256 before handing it to Android's installer. One APK holds both Lyssna and Spotify, so an update can bring either.
+
+Android only installs an update signed with the same key as the installed app, so every release needs the same keystore. Create it once, outside the repository, and back it up:
+
+```powershell
+keytool -genkeypair -keystore C:\path\to\lyssna-release.jks -alias lyssna -dname 'CN=Lyssna' -keyalg RSA -keysize 4096 -validity 10950
+```
+
+To release, raise `VERSION`, write `release-notes/<version>.md`, and build with the keystore:
+
+```powershell
+$env:LYSSNA_KEYSTORE_PASSWORD = Read-Host 'Keystore password' -MaskInput
+.\tweak\Build-LyssnaApk.ps1 -SpotifyInput 'C:\path\to\spotify-apks' -Keystore 'C:\path\to\lyssna-release.jks'
+```
+
+`docs/UPDATES.md` in lyssna-app describes how to publish the APK. Builds without a keystore never check for updates.
 
 ## Build the lyrics module
 
