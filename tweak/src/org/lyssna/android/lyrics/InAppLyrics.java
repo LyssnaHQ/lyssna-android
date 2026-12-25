@@ -95,24 +95,32 @@ public final class InAppLyrics {
         return MissingLyrics.fallbackSingle(single);
     }
 
-    /** Spotify's server only lists a lyrics card for songs it has lyrics for itself. */
-    public static Iterable<?> withLyricsSection(Iterable<?> sections, Object track) {
+    /** Drops the quiz card, and adds the lyrics card Spotify's server leaves out for songs it has no lyrics for. */
+    public static Iterable<?> arrangeSections(Iterable<?> sections, Object track) {
         try {
-            if (!String.valueOf(track.getClass().getMethod("uri").invoke(track)).startsWith(TRACK_PREFIX)) return sections;
             Class<?> type = Class.forName("com.spotify.scrollsita.v1.Section");
             Method kind = type.getMethod("K");
             List<Object> listed = new ArrayList<>();
+            boolean hasLyrics = false;
             for (Object section : sections) {
-                if ("LYRICS".equals(String.valueOf(kind.invoke(section)))) return sections;
+                String name = String.valueOf(kind.invoke(section));
+                if ("QUIZ".equals(name)) {
+                    android.util.Log.i("LyssnaLyrics", "Removed the quiz card");
+                    continue;
+                }
+                hasLyrics |= "LYRICS".equals(name);
                 listed.add(section);
             }
+            boolean isTrack = String.valueOf(track.getClass().getMethod("uri").invoke(track)).startsWith(TRACK_PREFIX);
+            if (hasLyrics || !isTrack) return listed;
             Class<?> content = Class.forName("com.spotify.scrollsita.v1.Lyrics");
-            listed.add(0, blank(type));
-            type.getMethod("E0", content).invoke(listed.get(0), blank(content));
+            Object lyrics = blank(type);
+            type.getMethod("E0", content).invoke(lyrics, blank(content));
+            listed.add(0, lyrics);
             android.util.Log.i("LyssnaLyrics", "Spotify listed no lyrics card; added one");
             return listed;
         } catch (ReflectiveOperationException error) {
-            android.util.Log.w("LyssnaLyrics", "Could not add the lyrics card", error);
+            android.util.Log.w("LyssnaLyrics", "Could not arrange the Now Playing cards", error);
             return sections;
         }
     }

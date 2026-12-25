@@ -465,7 +465,7 @@ final class PackageLyssna {
                         int target = ((OneRegisterInstruction) instruction).getRegisterA();
                         // v2 is the ContextTrack the sections were fetched for.
                         edit.addInstruction(index + 1, new BuilderInstruction35c(Opcode.INVOKE_STATIC, 2, target, 2, 0, 0, 0,
-                            new ImmutableMethodReference(ADDON, "withLyricsSection",
+                            new ImmutableMethodReference(ADDON, "arrangeSections",
                                 List.of("Ljava/lang/Iterable;", "Ljava/lang/Object;"), "Ljava/lang/Iterable;")));
                         edit.addInstruction(index + 2, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, target));
                         readingScrollSections = false;
