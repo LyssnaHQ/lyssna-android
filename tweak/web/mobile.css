@@ -19,7 +19,6 @@ body {
 }
 
 .android-lyrics {
-  --lyric-font: Metropolis, "Segoe UI", sans-serif;
   height: 100%;
   min-height: 0;
   position: relative;
@@ -201,4 +200,54 @@ body {
   inset-block-start: max(env(safe-area-inset-top, 0px), 32px);
   inset-inline-start: 16px;
   z-index: 4;
+}
+
+.android-lyrics .android-open-settings {
+  position: absolute;
+  inset-block-start: max(env(safe-area-inset-top, 0px), 32px);
+  inset-inline-end: 16px;
+  z-index: 4;
+}
+
+/* Artwork on a phone: a small cover beside the title, then lyrics and controls. */
+.android-lyrics.immersive > .lyrics-page.narrow:not(.no-artwork) {
+  height: 100%;
+  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0 14px;
+  padding: max(env(safe-area-inset-top, 0px), 26px) clamp(16px, 5vw, 64px) max(env(safe-area-inset-bottom, 0px), 16px);
+}
+
+.android-lyrics.immersive .lyrics-page.narrow:not(.no-artwork) .lyrics-album {
+  display: contents;
+}
+
+.android-lyrics.immersive .lyrics-page.narrow:not(.no-artwork) .lyrics-media {
+  grid-area: 1 / 1;
+  margin-inline-start: 48px;
+}
+
+.android-lyrics.immersive .lyrics-page.narrow:not(.no-artwork) .lyrics-details {
+  display: grid;
+  grid-area: 1 / 2;
+  align-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding-inline: 48px 44px;
+}
+
+.android-lyrics.immersive .lyrics-page.narrow:not(.no-artwork) :is(.lyrics-title, .lyrics-artists) {
+  margin-block: 0;
+}
+
+.android-lyrics.immersive .lyrics-page.narrow:not(.no-artwork) .lyrics-body {
+  grid-area: 2 / 1 / auto / -1;
+}
+
+.android-lyrics.immersive .lyrics-page.narrow:not(.no-artwork) .lyrics-fullscreen-controls {
+  position: static;
+  grid-area: 3 / 1 / auto / -1;
+  width: min(100%, 560px);
+  margin: 8px auto 0;
+  translate: none;
 }

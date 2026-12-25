@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.icu.text.Transliterator;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,10 +16,13 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.List;
 import java.util.function.BiConsumer;
 
 /** Hosts the packaged Lyssna desktop renderer at a local-only origin. */
@@ -26,14 +30,15 @@ final class LyricsWebView extends WebView {
     private static final String DOMAIN = "appassets.androidplatform.net";
     private static final String PREFIX = "/lyssna-web/";
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final boolean fullscreen;
+    private final boolean compact;
     private boolean ready;
     private JSONObject song;
     private String transport = "{}";
 
-    LyricsWebView(Context context, boolean fullscreen, BiConsumer<String, Long> player, Runnable close) {
+    LyricsWebView(Context context, String mode, BiConsumer<String, Long> player, Runnable close) {
         super(context);
-        this.fullscreen = fullscreen;
+        compact = "npv".equals(mode);
+        LyssnaPreferences.watch(this);
         setBackgroundColor(Color.TRANSPARENT);
         setVerticalScrollBarEnabled(false);
         getSettings().setJavaScriptEnabled(true);
@@ -71,7 +76,7 @@ final class LyricsWebView extends WebView {
             }
         });
         addJavascriptInterface(new Native(player, close), "LyssnaAndroid");
-        loadUrl("https://" + DOMAIN + PREFIX + "index.html?mode=" + (fullscreen ? "fullscreen" : "npv"));
+        loadUrl("https://" + DOMAIN + PREFIX + "index.html?mode=" + mode);
     }
 
     private static WebResourceResponse emptyResponse() {
@@ -79,7 +84,7 @@ final class LyricsWebView extends WebView {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (!fullscreen) {
+        if (compact) {
             ViewParent parent = getParent();
             if (parent != null) {
                 int action = event.getActionMasked();
@@ -103,6 +108,16 @@ final class LyricsWebView extends WebView {
         if (next.equals(transport)) return;
         transport = next;
         if (ready) send("lyssnaTransport", transport);
+    }
+
+    void preferencesChanged() {
+        if (ready) send("lyssnaPreferences", LyssnaPreferences.read(getContext()).toString());
+    }
+
+    void call(String function, List<String> arguments) {
+        StringBuilder list = new StringBuilder();
+        for (String argument : arguments) list.append(list.length() == 0 ? "" : ",").append(JSONObject.quote(argument));
+        evaluateJavascript("window." + function + "?.(" + list + ")", null);
     }
 
     private void send(String function, String json) {
@@ -132,6 +147,53 @@ final class LyricsWebView extends WebView {
 
         @JavascriptInterface public void close() {
             main.post(close);
+        }
+
+        @JavascriptInterface public String preferences() {
+            try {
+                return new JSONObject().put("saved", LyssnaPreferences.read(getContext()))
+                    .putOpt("song", InAppLyrics.currentSong()).toString();
+            } catch (JSONException error) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface public void savePreferences(String json) {
+            main.post(() -> LyssnaPreferences.save(getContext(), json));
+        }
+
+        @JavascriptInterface public void openSettings() {
+            main.post(() -> LyssnaSettingsActivity.open(getContext()));
+        }
+
+        @JavascriptInterface public void importSettings() {
+            main.post(() -> {
+                if (getContext() instanceof LyssnaSettingsActivity activity) activity.importSettings();
+            });
+        }
+
+        @JavascriptInterface public void exportSettings(String json) {
+            main.post(() -> {
+                if (getContext() instanceof LyssnaSettingsActivity activity) activity.exportSettings(json);
+            });
+        }
+
+        @JavascriptInterface public void clearCache() {
+            LyssnaPreferences.clearCache();
+        }
+
+        @JavascriptInterface public String transliterate(String json) {
+            try {
+                var texts = new JSONArray(json);
+                var latin = Transliterator.getInstance("Any-Latin");
+                var result = new JSONArray();
+                for (int index = 0; index < texts.length(); index++) {
+                    result.put(latin.transliterate(texts.getString(index)));
+                }
+                return result.toString();
+            } catch (JSONException | IllegalArgumentException error) {
+                return "[]";
+            }
         }
 
         @JavascriptInterface public void openLink(String url) {

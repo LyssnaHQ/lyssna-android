@@ -1,12 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Settings as Gear } from "lucide-react";
+import { useBackgroundBrightness } from "@desktop/ambience";
 import { MicLoader } from "@desktop/brand";
 import { LyricsPage, TimedLyricsPreview } from "@desktop/components";
 import { emptyState } from "@desktop/state";
 import type { AppState } from "@desktop/state";
 import type { Line, Lyrics, LyssnaCredit, PlayerRequest, Track, Word } from "@desktop/types";
 import { parseLocalTtml } from "@ttml";
+import { clean, fontStack, forPhone, withDefaults, type Settings } from "./preferences";
+import { SettingsScreen, type Playing } from "./settings";
+import "@fontsource-variable/inter";
 import "@fontsource/metropolis/latin-400.css";
 import "@fontsource/metropolis/latin-500.css";
 import "@fontsource/metropolis/latin-600.css";
@@ -14,6 +18,7 @@ import "@fontsource/metropolis/latin-700.css";
 import "@fontsource/metropolis/latin-800.css";
 import "@desktop/styles.css";
 import "@desktop/fullscreen-lyrics.css";
+import "@desktop/settings.css";
 import "./mobile.css";
 
 type Catalogue = {
@@ -43,6 +48,14 @@ type AndroidHost = {
   player(command: string, value: number): void;
   close(): void;
   openLink(url: string): void;
+  /** The saved settings and the playing song, as JSON. */
+  preferences(): string;
+  savePreferences(json: string): void;
+  openSettings(): void;
+  importSettings(): void;
+  exportSettings(json: string): void;
+  clearCache(): void;
+  transliterate(json: string): string;
 };
 
 declare global {
@@ -50,24 +63,23 @@ declare global {
     LyssnaAndroid?: AndroidHost;
     lyssnaSong?: (song: Song) => void;
     lyssnaTransport?: (transport: Transport) => void;
+    lyssnaPreferences?: (saved: unknown) => void;
+    lyssnaImport?: (text: string, error?: string) => void;
+    lyssnaExported?: (notice: string) => void;
   }
 }
 
-const fullscreen = new URLSearchParams(location.search).get("mode") === "fullscreen";
-const settings = {
-  ...emptyState.settings,
-  lyric_size: 20,
-  canvas_lyrics: false,
-  animated_covers: false,
-  experimental_word_sync: true,
-  lyrics_hide_artwork: true,
-  lyrics_background: "color" as const,
-  lyrics_up_next: false,
-  lyrics_skeleton: false,
-  lyrics_pinned_footer: "no_writers" as const,
-  fullscreen_always_show: "both" as const,
-  lyrics_snowfall: false,
-};
+const mode = new URLSearchParams(location.search).get("mode");
+const fullscreen = mode === "fullscreen";
+
+function stored(): { saved: Partial<Settings>; song?: Playing } {
+  try {
+    const data = JSON.parse(window.LyssnaAndroid?.preferences() ?? "{}");
+    return { saved: clean(data.saved), song: data.song };
+  } catch {
+    return { saved: {} };
+  }
+}
 
 function normalizeWordSpacing(words: Word[]): Word[] {
   let pending = "";
@@ -143,7 +155,7 @@ function player(request: PlayerRequest) {
     : "enabled" in request ? Number(request.enabled)
     : "repeat" in request ? { off: 0, context: 1, track: 2 }[request.repeat ?? "off"]
     : 0;
-  window.LyssnaAndroid?.player(request.command, value);
+  window.LyssnaAndroid?.player(request.command, value ?? 0);
 }
 
 function longestWord(lyrics?: Lyrics): string {
@@ -160,11 +172,11 @@ function longestWord(lyrics?: Lyrics): string {
   return best;
 }
 
-function measureWordWidth(word: string, fontSizePx: number): number {
+function measureWordWidth(word: string, fontSizePx: number, font: string): number {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return 0;
-  ctx.font = `700 ${fontSizePx}px Metropolis, "Segoe UI", sans-serif`;
+  ctx.font = `700 ${fontSizePx}px ${font}`;
   return ctx.measureText(word).width;
 }
 
@@ -172,6 +184,11 @@ function AndroidLyrics() {
   const [song, setSong] = useState<Song>({});
   const [lyrics, setLyrics] = useState<Lyrics>();
   const [clock, setClock] = useState({ position: 0, duration: 0, playing: false, at: Date.now(), revision: 0 });
+  const [saved, setSaved] = useState(() => stored().saved);
+  const settings = useMemo(() => forPhone(withDefaults(saved)), [saved]);
+  const font = fontStack(settings);
+  const npvSize = settings.lyric_size / 20;
+  useBackgroundBrightness(settings.lyrics_background_brightness);
   const containerRef = useRef<HTMLElement>(null);
   const [fitPx, setFitPx] = useState<number>();
   const widestWord = useMemo(() => longestWord(lyrics), [lyrics]);
@@ -188,11 +205,12 @@ function AndroidLyrics() {
       const pad = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : (fullscreen ? 40 : 20);
       const basePx = fullscreen
         ? Math.round(settings.lyric_size * 1.6)
-        : Math.max(26, Math.min(34, width * 0.085));
+        : Math.max(26, Math.min(34, width * 0.085)) * npvSize;
       const available = Math.max(0, width - pad - 12);
       if (!available) return;
-      const measured = measureWordWidth(widestWord, basePx) * 1.08;
-      const next = measured > available ? Math.max(16, Math.floor((basePx * available) / measured)) : undefined;
+      const measured = measureWordWidth(widestWord, basePx, font) * 1.08;
+      const next = measured > available ? Math.max(16, Math.floor((basePx * available) / measured))
+        : !fullscreen && npvSize !== 1 ? Math.round(basePx) : undefined;
       setFitPx((prev) => (prev !== next ? next : prev));
     };
     update();
@@ -200,7 +218,7 @@ function AndroidLyrics() {
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [widestWord]);
+  }, [widestWord, settings.lyric_size, settings.lyrics_hide_artwork, font, npvSize]);
   useEffect(() => {
     window.lyssnaSong = (song) => {
       setSong(song);
@@ -218,10 +236,12 @@ function AndroidLyrics() {
         }
         return { ...next, at: now, revision: prev.revision + (jumped ? 1 : 0) };
       });
+    window.lyssnaPreferences = (next) => setSaved(clean(next));
     window.LyssnaAndroid?.ready();
     return () => {
       delete window.lyssnaSong;
       delete window.lyssnaTransport;
+      delete window.lyssnaPreferences;
     };
   }, []);
   const handlePlayer = (request: PlayerRequest) => {
@@ -244,7 +264,7 @@ function AndroidLyrics() {
   const track = trackFor(song, clock.duration);
   const effectiveSettings = useMemo(
     () => (fullscreen && fitPx ? { ...settings, lyric_size: Math.max(12, Math.floor(fitPx / 1.6)) } : settings),
-    [fitPx],
+    [fitPx, settings],
   );
   const state: AppState = {
     ...emptyState,
@@ -284,6 +304,14 @@ function AndroidLyrics() {
         >
           <ChevronDown size={21} />
         </button>
+        <button
+          className="lyric-card-control android-open-settings"
+          type="button"
+          aria-label="Lyssna settings"
+          onClick={() => window.LyssnaAndroid?.openSettings()}
+        >
+          <Gear size={20} />
+        </button>
       </LyricsPage>
     );
   } else {
@@ -293,10 +321,21 @@ function AndroidLyrics() {
       </article>
     );
   }
-  const style = !fullscreen && fitPx
-    ? ({ "--android-npv-lyric-size": `${fitPx}px` } as CSSProperties)
-    : undefined;
+  const style = {
+    "--lyric-font": font,
+    ...(!fullscreen && fitPx ? { "--android-npv-lyric-size": `${fitPx}px` } : {}),
+  } as CSSProperties;
   return <main ref={containerRef} style={style} className={fullscreen ? "android-lyrics immersive" : "android-lyrics npv"}>{content}</main>;
 }
 
-createRoot(document.getElementById("root")!).render(<AndroidLyrics />);
+function AndroidSettings() {
+  const [{ saved, song }, setStored] = useState(stored);
+  const save = useCallback((next: Partial<Settings>) => {
+    setStored((current) => ({ ...current, saved: next }));
+    window.LyssnaAndroid?.savePreferences(JSON.stringify(next));
+  }, []);
+  return <SettingsScreen saved={saved} onSave={save} playing={song} />;
+}
+
+if (mode === "settings") document.documentElement.dataset.screen = "settings";
+createRoot(document.getElementById("root")!).render(mode === "settings" ? <AndroidSettings /> : <AndroidLyrics />);

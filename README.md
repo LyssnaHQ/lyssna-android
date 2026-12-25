@@ -4,7 +4,7 @@ Lyssna for Android adds the Lyssna lyrics view, launcher name, and microphone ic
 
 ## Build the APK
 
-Use Windows with JDK 17 or newer, Node.js, Android SDK Platform 36, and SDK Build Tools 36.0.0. Supply the APKs from an authorized Spotify 9.2.4.2659 Android build. The OnePlus test build uses the arm64 APK set.
+Use Windows with JDK 17 or newer, Node.js, Android SDK Platform 36, and SDK Build Tools 36.0.0. Supply the APKs from an authorized Spotify 9.2.4.2659 Android build. The OnePlus test build uses the arm64 APK set. `-SpotifyInput` takes the folder of split APKs or one merged APK.
 
 The build imports the desktop lyrics renderer from [lyssna-app](https://github.com/LyssnaHQ/lyssna-app) and the TTML parser from [lyssna-lyrics](https://github.com/LyssnaHQ/lyssna-lyrics). Check out both repositories and run `npm ci` in the desktop checkout. The script looks for sibling folders named `Lyssna` and `lyssna-lyrics` unless you pass `-DesktopSource` and `-TtmlSource`.
 
@@ -12,9 +12,19 @@ The build imports the desktop lyrics renderer from [lyssna-app](https://github.c
 .\tweak\Build-LyssnaApk.ps1 -SpotifyInput 'C:\path\to\spotify-apks'
 ```
 
-The script writes `build/tweak/Lyssna-9.2.4.2659-debug.apk`. It uses the Android debug signing key and keeps Spotify's package ID. Installing it over the Play Store build requires replacing the official app, which clears that app's local data. [Android app updates](https://developer.android.com/google/play/app-updates)
+The script writes `build/tweak/Lyssna-0.1.0.apk`, signed with the Android debug key. Its package ID is `org.lyssna.android`, so it installs beside Spotify.
 
 The lyrics card in Now Playing and the expanded lyrics screen use Lyssna's synced lyrics and contributor credits. When the catalogue has no match, the lyrics view says so. Tap a Canvas video in Now Playing to open it in a larger view when the track exposes a video URL.
+
+## Settings
+
+Open settings from the gear on the fullscreen lyrics, or hold the Lyssna icon on the home screen and choose **Lyssna settings**.
+
+- **Appearance:** background, artwork, credits, font, size, letter case, duet layout, Highlighter, Space Gravity, Lyric pulse, translations, romanization, snowfall and animator presets.
+- **Timing:** scrolling, word timing estimates, and a delay for all songs or the current one.
+- **Sources:** turn Lyssna Lyrics, Apple Music and lrc.red on or off and set their order.
+- **Spotify declutter:** hide the Now Playing lyrics card, or stop a tap from expanding Canvas.
+- **Settings transfer:** import and export the same settings file Lyssna for desktop uses.
 
 ## Build the lyrics module
 

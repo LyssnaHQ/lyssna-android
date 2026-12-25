@@ -95,6 +95,12 @@ public final class InAppLyrics {
         activity.setContentView(new LyricsPane(activity, false, recentPlayback(), activity::finish));
     }
 
+    static JSONObject currentSong() throws JSONException {
+        var recent = lastPlayback;
+        return recent == null ? null : new JSONObject()
+            .put("uri", TRACK_PREFIX + recent.state().id()).put("title", recent.state().title());
+    }
+
     private static Playing recentPlayback() {
         var recent = lastPlayback;
         return recent != null && SystemClock.elapsedRealtime() - recent.observedAt() < 5000 ? recent.state() : null;
@@ -343,6 +349,58 @@ public final class InAppLyrics {
         }
     }
 
+    private static final class SourceLoader implements LyricSources.Loader {
+        private final LyssnaLyricsClient client;
+        private final String id;
+        private final Playing song;
+        private final List<String> sources;
+        private String isrc;
+        private boolean resolved;
+        private boolean appleAnswered;
+
+        private SourceLoader(LyssnaLyricsClient client, String id, Playing song, List<String> sources) {
+            this.client = client;
+            this.id = id;
+            this.song = song;
+            this.sources = sources;
+            isrc = song == null || song.isrc() == null || song.isrc().isEmpty() ? null : song.isrc();
+        }
+
+        @Override public Optional<String> load(String source) throws IOException {
+            long duration = song == null ? 0 : song.duration();
+            switch (source) {
+                case "lyssna" -> {
+                    boolean withApple = LyricSources.catalogueCoversApple(sources);
+                    Optional<String> lyrics = client.loadSpotifyDocument(id, isrc, duration, !withApple);
+                    if (lyrics.isEmpty() && isrc == null && resolveIsrc() != null) {
+                        lyrics = client.loadSpotifyDocument(id, isrc, duration, !withApple);
+                    }
+                    appleAnswered = withApple && lyrics.isPresent();
+                    return lyrics;
+                }
+                case "apple" -> {
+                    if (song == null || appleAnswered) return Optional.empty();
+                    return client.loadAppleTrackDocument(resolveIsrc(), song.title(), song.artist(), duration);
+                }
+                case "lrcred" -> {
+                    return song == null || resolveIsrc() == null ? Optional.empty()
+                        : client.loadLrcRedDocument(isrc, song.title(), song.artist(), duration);
+                }
+                default -> {
+                    return Optional.empty();
+                }
+            }
+        }
+
+        private String resolveIsrc() throws IOException {
+            if (isrc == null && !resolved && song != null) {
+                isrc = client.resolveIsrc(null, song.title(), song.artist(), song.duration());
+                resolved = true;
+            }
+            return isrc;
+        }
+    }
+
     private static final class LyricsPane extends LinearLayout {
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
@@ -350,6 +408,9 @@ public final class InAppLyrics {
         private final boolean compact;
         private String trackHint;
         private String requestedTrack;
+        private String requestedKey;
+        private boolean cardWanted = true;
+        private boolean cardHidden;
         private Future<?> lookup;
         private String catalogue;
         private String status = "loading";
@@ -363,13 +424,14 @@ public final class InAppLyrics {
             this.compact = compact;
             transport = initial;
             if (!compact) setBackgroundColor(0xff121212);
-            view = new LyricsWebView(context, !compact, this::player, close);
+            view = new LyricsWebView(context, compact ? "npv" : "fullscreen", this::player, close);
             addView(view, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             view.onResume();
+            LyssnaSettingsActivity.addShortcut(getContext());
             poll();
         }
 
@@ -409,23 +471,27 @@ public final class InAppLyrics {
                 lastPlayback = new RecentPlayback(state, SystemClock.elapsedRealtime());
             }
             String id = trackHint != null ? trackHint : transport == null ? null : transport.id();
-            if (!Objects.equals(id, requestedTrack)) {
+            List<String> sources = LyssnaPreferences.sources(getContext());
+            String key = id + sources + LyssnaPreferences.cacheRound();
+            if (!Objects.equals(key, requestedKey)) {
                 if (lookup != null) lookup.cancel(true);
                 lookup = null;
                 requestedTrack = id;
+                requestedKey = key;
                 catalogue = null;
                 status = "loading";
                 setCardVisible(true);
                 showSong();
             }
             if (id != null && lookup == null && status.equals("loading")) {
-                Optional<String> cached = CATALOGUE.get(id);
+                Optional<String> cached = CATALOGUE.get(key);
                 if (cached != null) {
-                    showResult(id, cached, "missing");
+                    showResult(key, cached, "missing");
                 } else {
-                    lookup = NETWORK.submit(() -> load(id));
+                    lookup = NETWORK.submit(() -> load(id, key, sources));
                 }
             }
+            if (compact && cardHidden != LyssnaPreferences.hidesCard(getContext())) setCardVisible(cardWanted);
             if (transport != null && transport.id().equals(id)) {
                 view.setPlayback(transport.positionMs(), transport.playing(), transport.duration());
             }
@@ -446,7 +512,7 @@ public final class InAppLyrics {
             }
         }
 
-        private void load(String id) {
+        private void load(String id, String key, List<String> sources) {
             try {
                 SharedPreferences prefs = getContext().getApplicationContext()
                     .getSharedPreferences("lyssna_lyrics", Context.MODE_PRIVATE);
@@ -458,39 +524,15 @@ public final class InAppLyrics {
                         prefs.edit().putString("install", value).apply();
                     }
                 });
-                Playing current = transport;
-                if (current == null || !id.equals(current.id())) current = playback(id);
-                long duration = current != null ? current.duration() : 0;
-                String isrc = current != null ? current.isrc() : null;
-                Optional<String> lyrics = client.loadSpotifyDocument(id, isrc, duration);
-                boolean fromLyssna = lyrics.isPresent() && isLyssnaSource(lyrics.get());
-                if (!fromLyssna && (lyrics.isEmpty() || !hasWordTiming(lyrics.get()))) {
-                    if (current != null) {
-                        if (isrc == null || isrc.isEmpty()) {
-                            isrc = client.resolveIsrc(null, current.title(), current.artist(), duration);
-                            if (lyrics.isEmpty() && isrc != null) {
-                                lyrics = client.loadSpotifyDocument(id, isrc, duration);
-                                fromLyssna = lyrics.isPresent() && isLyssnaSource(lyrics.get());
-                            }
-                        }
-                        if (lyrics.isEmpty()) {
-                            lyrics = client.loadAppleTrackDocument(isrc, current.title(), current.artist(), duration);
-                        }
-                        if (!fromLyssna && (lyrics.isEmpty() || !hasWordTiming(lyrics.get()))) {
-                            Optional<String> lrcRed = client.loadLrcRedDocument(
-                                isrc, current.title(), current.artist(), duration);
-                            if (lrcRed.isPresent() && (lyrics.isEmpty() || hasWordTiming(lrcRed.get()))) {
-                                lyrics = lrcRed;
-                            }
-                        }
-                    }
-                }
-                Optional<String> result = lyrics;
-                CATALOGUE.put(id, result);
-                main.post(() -> showResult(id, result, "missing"));
+                Playing known = transport;
+                Playing current = known != null && id.equals(known.id()) ? known : playback(id);
+                Optional<String> result = LyricSources.find(sources, new SourceLoader(client, id, current, sources),
+                    lyrics -> isLyssnaSource(lyrics) || hasWordTiming(lyrics));
+                CATALOGUE.put(key, result);
+                main.post(() -> showResult(key, result, "missing"));
             } catch (IOException error) {
                 android.util.Log.w("LyssnaLyrics", "The Lyssna catalogue could not be read", error);
-                main.post(() -> showResult(id, Optional.empty(), "error"));
+                main.post(() -> showResult(key, Optional.empty(), "error"));
             }
         }
 
@@ -516,8 +558,8 @@ public final class InAppLyrics {
             }
         }
 
-        private void showResult(String id, Optional<String> lyrics, String emptyStatus) {
-            if (!isAttachedToWindow() || !id.equals(requestedTrack)) return;
+        private void showResult(String key, Optional<String> lyrics, String emptyStatus) {
+            if (!isAttachedToWindow() || !key.equals(requestedKey)) return;
             lookup = null;
             catalogue = lyrics.orElse(null);
             status = lyrics.isPresent() ? "ready" : emptyStatus;
@@ -525,8 +567,11 @@ public final class InAppLyrics {
             showSong();
         }
 
-        private void setCardVisible(boolean visible) {
+        private void setCardVisible(boolean wanted) {
             if (!compact) return;
+            cardWanted = wanted;
+            cardHidden = LyssnaPreferences.hidesCard(getContext());
+            boolean visible = wanted && !cardHidden;
             View card = findCardContainer();
             if (card == null) return;
             ViewGroup.LayoutParams lp = card.getLayoutParams();

@@ -68,11 +68,17 @@ public final class LyssnaLyricsClient {
 
     /** Fetches the catalogue document by Spotify track ID, with optional ISRC and duration hints. */
     public Optional<String> loadSpotifyDocument(String trackId, String isrc, long durationMs) throws IOException {
+        return loadSpotifyDocument(trackId, isrc, durationMs, false);
+    }
+
+    /** As above, optionally leaving out lyrics the catalogue has from Apple Music. */
+    public Optional<String> loadSpotifyDocument(String trackId, String isrc, long durationMs, boolean lyssnaOnly)
+        throws IOException {
         if (!TRACK_ID.matcher(trackId).matches()) {
             throw new IllegalArgumentException("Expected a Spotify track ID");
         }
         StringBuilder query = new StringBuilder();
-        if (apiKey == null) query.append("?source=lyssna");
+        if (apiKey == null || lyssnaOnly) query.append("?source=lyssna");
         String code = normalizeIsrc(isrc);
         if (code != null) {
             query.append(query.length() == 0 ? "?" : "&").append("isrc=").append(code);

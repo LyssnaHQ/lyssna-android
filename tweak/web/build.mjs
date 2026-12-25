@@ -29,6 +29,7 @@ await build({
       { find: "react", replacement: resolve(desktop, "node_modules/react") },
       { find: "react-dom", replacement: resolve(desktop, "node_modules/react-dom") },
       { find: "lucide-react", replacement: resolve(desktop, "node_modules/lucide-react") },
+      { find: "@fontsource-variable/inter", replacement: resolve(desktop, "node_modules/@fontsource-variable/inter") },
       { find: "@fontsource/metropolis", replacement: resolve(desktop, "node_modules/@fontsource/metropolis") },
     ],
   },
@@ -51,6 +52,7 @@ await build({
         for (const [fileName, path] of [
           ["DESKTOP-LICENSE.txt", resolve(desktop, "LICENSE")],
           ["DESKTOP-THIRD-PARTY-NOTICES.txt", resolve(desktop, "THIRD_PARTY_NOTICES.md")],
+          ["INTER-LICENSE.txt", resolve(desktop, "node_modules/@fontsource-variable/inter/LICENSE")],
           ["TTML-PARSER-LICENSE.txt", resolve(parser, "LICENSE")],
         ]) {
           this.emitFile({ type: "asset", fileName, source: readFileSync(path, "utf8") });

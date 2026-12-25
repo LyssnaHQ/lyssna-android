@@ -1,0 +1,56 @@
+package org.lyssna.android.lyrics;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+public final class LyricSourcesTest {
+    private static Optional<String> find(List<String> order, Map<String, String> documents, List<String> asked)
+        throws IOException {
+        return LyricSources.find(order, source -> {
+            asked.add(source);
+            String document = documents.get(source);
+            if ("fails".equals(document)) throw new IOException(source);
+            return Optional.ofNullable(document);
+        }, document -> document.startsWith("word"));
+    }
+
+    @Test
+    public void stopsAtTheFirstWordSyncedSource() throws IOException {
+        var asked = new ArrayList<String>();
+        assertEquals(Optional.of("word lrc"), find(List.of("lrcred", "lyssna"),
+            Map.of("lrcred", "word lrc", "lyssna", "word lyssna"), asked));
+        assertEquals(List.of("lrcred"), asked);
+    }
+
+    @Test
+    public void keepsTheFirstLineSyncWhenNoWordSyncExists() throws IOException {
+        assertEquals(Optional.of("line apple"), find(LyricSources.ALL,
+            Map.of("apple", "line apple", "lrcred", "line lrc"), new ArrayList<>()));
+    }
+
+    @Test
+    public void triesTheNextSourceAfterAFailure() throws IOException {
+        assertEquals(Optional.of("line lrc"), find(LyricSources.ALL,
+            Map.of("lyssna", "fails", "lrcred", "line lrc"), new ArrayList<>()));
+        assertThrows(IOException.class, () -> find(LyricSources.ALL, Map.of("apple", "fails"), new ArrayList<>()));
+        assertEquals(Optional.empty(), find(List.of(), Map.of(), new ArrayList<>()));
+    }
+
+    @Test
+    public void asksForAppleOnlyWhenItComesNext() {
+        assertTrue(LyricSources.catalogueCoversApple(LyricSources.ALL));
+        assertFalse(LyricSources.catalogueCoversApple(List.of("lyssna", "lrcred", "apple")));
+        assertFalse(LyricSources.catalogueCoversApple(List.of("apple", "lyssna")));
+        assertFalse(LyricSources.catalogueCoversApple(List.of("lyssna")));
+    }
+}

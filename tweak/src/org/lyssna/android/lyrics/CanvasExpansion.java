@@ -23,7 +23,7 @@ public final class CanvasExpansion {
 
     public static void bind(View surface, Object holder) {
         Uri uri = canvasUri(holder);
-        if (uri == null) {
+        if (uri == null || !LyssnaPreferences.expandsCanvas(surface.getContext())) {
             surface.setOnClickListener(null);
             surface.setClickable(false);
             return;

@@ -62,6 +62,7 @@ final class PackageLyssna {
     private static final String LYRICS_STATE_MAPPER = "Lp/kq0;";
     private static final String NOW_PLAYING_LYRICS = "Lp/s6g0;";
     private static final String ADDON = "Lorg/lyssna/android/lyrics/InAppLyrics;";
+    private static final String SETTINGS_ACTIVITY = "org.lyssna.android.lyrics.LyssnaSettingsActivity";
     private static final String ICON = "res/drawable-nodpi/lyssna_mark.png";
     private static final Pattern SIGNATURE_FILE = Pattern.compile("META-INF/(?:MANIFEST\\.MF|[^/]+\\.(?:SF|RSA|DSA|EC))");
 
@@ -155,11 +156,26 @@ final class PackageLyssna {
                 }
             }
         }
+        addSettingsActivity(application);
         manifest.refreshFull();
         apk.keepManifestChanges();
         addFile(apk, ICON, Files.readAllBytes(icon));
         addFile(apk, "assets/lyssna_icon_license.txt", Files.readAllBytes(license));
         return label.getResourceId();
+    }
+
+    private static void addSettingsActivity(ResXmlElement application) {
+        var activity = application.newElement("activity");
+        activity.getOrCreateAndroidAttribute("name", 0x01010003).setValueAsString(SETTINGS_ACTIVITY);
+        activity.getOrCreateAndroidAttribute("label", 0x01010001).setValueAsString("Lyssna settings");
+        activity.getOrCreateAndroidAttribute("exported", 0x01010010).setValueAsBoolean(false);
+        var configuration = activity.getOrCreateAndroidAttribute("configChanges", 0x0101001f);
+        configuration.setValueType(ValueType.HEX);
+        configuration.setData(0x0db0);
+        // The settings screen resizes for the keyboard while a preset name is typed.
+        var keyboard = activity.getOrCreateAndroidAttribute("windowSoftInputMode", 0x0101022b);
+        keyboard.setValueType(ValueType.HEX);
+        keyboard.setData(0x10);
     }
 
     private static void replaceSplashIcon(ApkModule apk, int iconResId) throws IOException {
