@@ -52,6 +52,8 @@ final class PackageLyssna {
     private static final String HAS_LYRICS = "Lp/anh0;->a(Lcom/spotify/player/model/ContextTrack;)Z";
     private static final String SCROLL_CARD_FETCH = "Lp/hff0;->apply(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String HOST_LYRICS_FETCH = "Lp/xth0;->d(Ljava/lang/String;Ljava/lang/String;Lp/cnh0;Ljava/lang/String;)Lio/reactivex/rxjava3/core/Single;";
+    private static final String SCROLL_CARD_LIST = "Lp/j8e0;->apply(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String SCROLL_SECTIONS = "Lcom/spotify/scrollsita/v1/NpvScrollStructure;->p()Lp/p0b0;";
     private static final String NPV_LYRICS_STATE = "Lp/pc40;->apply(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String LYRICS_ABSENT = "Lp/jkh0;->a:Lp/jkh0;";
     private static final String NPV_CARD_LOADER = "Lp/s6g0;->a(Lp/gk40;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lp/fnn;)Ljava/lang/Object;";
@@ -95,11 +97,12 @@ final class PackageLyssna {
             var patched = new DexPool(Opcodes.forApi(30));
             int playback = patchDex(apk, "classes.dex", patched) + patchDex(apk, "classes3.dex", patched);
             int mapperAndCard = patchDex(apk, "classes4.dex", patched);
+            int cardList = patchDex(apk, "classes5.dex", patched);
             int canvas = patchDex(apk, "classes6.dex", patched);
             int embeddedAndGate = patchDex(apk, "classes8.dex", patched);
             int fullscreenAndLoader = patchDex(apk, "classes9.dex", patched);
             int npvState = patchDex(apk, "classes10.dex", patched);
-            if (playback != 5 || mapperAndCard != 6 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 4 || npvState != 1
+            if (playback != 5 || mapperAndCard != 6 || cardList != 1 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 4 || npvState != 1
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -316,10 +319,12 @@ final class PackageLyssna {
                 boolean embeddedPage = method.toString().equals(EMBEDDED_PAGE);
                 boolean hasLyrics = method.toString().equals(HAS_LYRICS);
                 boolean scrollCardFetch = method.toString().equals(SCROLL_CARD_FETCH);
+                boolean scrollCardList = method.toString().equals(SCROLL_CARD_LIST);
                 boolean npvLyricsState = method.toString().equals(NPV_LYRICS_STATE);
                 boolean npvCardLoader = method.toString().equals(NPV_CARD_LOADER);
                 boolean afterThrowable = false;
                 boolean wrappingScrollCardSingle = false;
+                boolean readingScrollSections = false;
                 int failure = 0;
                 int nopRemaining = 0;
                 for (var instruction : original) {
@@ -411,6 +416,22 @@ final class PackageLyssna {
                     if (scrollCardFetch && instruction instanceof ReferenceInstruction ref
                         && ref.getReference().toString().equals(HOST_LYRICS_FETCH)) {
                         wrappingScrollCardSingle = true;
+                    }
+                    if (readingScrollSections && instruction.getOpcode() == Opcode.MOVE_RESULT_OBJECT) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        int target = ((OneRegisterInstruction) instruction).getRegisterA();
+                        // v2 is the ContextTrack the sections were fetched for.
+                        edit.addInstruction(index + 1, new BuilderInstruction35c(Opcode.INVOKE_STATIC, 2, target, 2, 0, 0, 0,
+                            new ImmutableMethodReference(ADDON, "withLyricsSection",
+                                List.of("Ljava/lang/Iterable;", "Ljava/lang/Object;"), "Ljava/lang/Iterable;")));
+                        edit.addInstruction(index + 2, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, target));
+                        readingScrollSections = false;
+                        hooks++;
+                        index += 2;
+                    }
+                    if (scrollCardList && instruction instanceof ReferenceInstruction ref
+                        && ref.getReference().toString().equals(SCROLL_SECTIONS)) {
+                        readingScrollSections = true;
                     }
                     if (checkingHasLyrics && instruction.getOpcode() == Opcode.MOVE_RESULT) {
                         if (edit == null) edit = new MutableMethodImplementation(implementation);

@@ -34,6 +34,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /** The shared lyrics element used by both Now Playing and expanded lyrics. */
@@ -92,6 +93,34 @@ public final class InAppLyrics {
 
     public static Object fallbackLyricsSingle(Object single) {
         return MissingLyrics.fallbackSingle(single);
+    }
+
+    /** Spotify's server only lists a lyrics card for songs it has lyrics for itself. */
+    public static Iterable<?> withLyricsSection(Iterable<?> sections, Object track) {
+        try {
+            if (!String.valueOf(track.getClass().getMethod("uri").invoke(track)).startsWith(TRACK_PREFIX)) return sections;
+            Class<?> type = Class.forName("com.spotify.scrollsita.v1.Section");
+            Method kind = type.getMethod("K");
+            List<Object> listed = new ArrayList<>();
+            for (Object section : sections) {
+                if ("LYRICS".equals(String.valueOf(kind.invoke(section)))) return sections;
+                listed.add(section);
+            }
+            Class<?> content = Class.forName("com.spotify.scrollsita.v1.Lyrics");
+            listed.add(0, blank(type));
+            type.getMethod("E0", content).invoke(listed.get(0), blank(content));
+            android.util.Log.i("LyssnaLyrics", "Spotify listed no lyrics card; added one");
+            return listed;
+        } catch (ReflectiveOperationException error) {
+            android.util.Log.w("LyssnaLyrics", "Could not add the lyrics card", error);
+            return sections;
+        }
+    }
+
+    private static Object blank(Class<?> message) throws ReflectiveOperationException {
+        var constructor = message.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        return constructor.newInstance();
     }
 
     public static void mountFullscreen(Activity activity) {
@@ -238,7 +267,12 @@ public final class InAppLyrics {
         private static Object fallbackSingle(Object single) {
             if (single == null || EMPTY == null) return single;
             try {
-                return single.getClass().getMethod("onErrorReturnItem", Object.class).invoke(single, EMPTY);
+                Class<?> type = Class.forName("io.reactivex.rxjava3.core.Single");
+                Object fallback = type.getMethod("just", Object.class).invoke(null, EMPTY);
+                // The host drops any card that is not ready within two seconds.
+                Object limited = type.getMethod("timeout", long.class, TimeUnit.class,
+                    Class.forName("io.reactivex.rxjava3.core.SingleSource")).invoke(single, 1000L, TimeUnit.MILLISECONDS, fallback);
+                return type.getMethod("onErrorReturnItem", Object.class).invoke(limited, EMPTY);
             } catch (ReflectiveOperationException error) {
                 android.util.Log.w("LyssnaLyrics", "Could not attach fallback lyrics to scroll card loader", error);
                 return single;
