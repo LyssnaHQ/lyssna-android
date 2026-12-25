@@ -10,6 +10,7 @@ import org.jf.dexlib2.builder.instruction.BuilderInstruction10x;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction11n;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction11x;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction3rc;
+import org.jf.dexlib2.builder.instruction.BuilderInstruction51l;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction35c;
 import org.jf.dexlib2.dexbacked.DexBackedDexFile;
 import org.jf.dexlib2.iface.ClassDef;
@@ -17,6 +18,7 @@ import org.jf.dexlib2.iface.Method;
 import org.jf.dexlib2.iface.instruction.FiveRegisterInstruction;
 import org.jf.dexlib2.iface.instruction.OneRegisterInstruction;
 import org.jf.dexlib2.iface.instruction.ReferenceInstruction;
+import org.jf.dexlib2.iface.instruction.WideLiteralInstruction;
 import org.jf.dexlib2.iface.instruction.RegisterRangeInstruction;
 import org.jf.dexlib2.iface.reference.MethodReference;
 import org.jf.dexlib2.immutable.ImmutableClassDef;
@@ -59,6 +61,14 @@ final class PackageLyssna {
     private static final String NPV_CARD_LOADER = "Lp/s6g0;->a(Lp/gk40;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lp/fnn;)Ljava/lang/Object;";
     private static final String NPV_CARD_ABSENT = "Lp/k6g0;->a:Lp/k6g0;";
     private static final String NPV_CARD_ERROR_LOG = "Error loading lyrics from NPV element";
+    private static final String ARTIST_CARD_BIND = "Lp/qzs;->f(Ljava/lang/Object;)V";
+    private static final String ARTIST_CARD_VIEWS = "Lp/aiv;->e(Ljava/lang/Object;)V";
+    private static final String ARTIST_CARD_PHOTO = "Lp/cmp;->u(Ljava/lang/Object;)V";
+    private static final long ARTIST_PHOTO_WIDE = 0x3fe570a3d70a3d71L;
+    private static final long ARTIST_PHOTO_TALL = 0x3fe8000000000000L;
+    private static final String ARTIST_CARD_MODEL = "Lp/ug;->b(Ljava/lang/Object;Lp/mby;)V";
+    private static final String FORMAT_COUNT = "Landroid/icu/text/NumberFormat;->format(J)Ljava/lang/String;";
+    private static final String ARTIST_CARD = "Lorg/lyssna/android/lyrics/ArtistCard;";
     private static final String ELEMENT_RENDERER = "Lp/ecy;->c(Lp/sra;Ljava/lang/Object;Lp/tzo0;Lp/nhf1;Lp/lvk;II)V";
     private static final String PLAYER_STATE = "Lcom/spotify/player/model/PlayerState;";
     private static final String LYRICS_STATE_MAPPER = "Lp/kq0;";
@@ -99,10 +109,12 @@ final class PackageLyssna {
             int mapperAndCard = patchDex(apk, "classes4.dex", patched);
             int cardList = patchDex(apk, "classes5.dex", patched);
             int canvas = patchDex(apk, "classes6.dex", patched);
+            int artistCard = patchDex(apk, "classes7.dex", patched);
             int embeddedAndGate = patchDex(apk, "classes8.dex", patched);
             int fullscreenAndLoader = patchDex(apk, "classes9.dex", patched);
             int npvState = patchDex(apk, "classes10.dex", patched);
-            if (playback != 5 || mapperAndCard != 6 || cardList != 1 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 4 || npvState != 1
+            int artistPhoto = patchDex(apk, "classes11.dex", patched);
+            if (playback != 5 || mapperAndCard != 6 || cardList != 2 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 4 || npvState != 1 || artistCard != 1 || artistPhoto != 2
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -320,6 +332,9 @@ final class PackageLyssna {
                 boolean hasLyrics = method.toString().equals(HAS_LYRICS);
                 boolean scrollCardFetch = method.toString().equals(SCROLL_CARD_FETCH);
                 boolean scrollCardList = method.toString().equals(SCROLL_CARD_LIST);
+                boolean artistCardBind = method.toString().equals(ARTIST_CARD_BIND);
+                boolean artistCardPhoto = method.toString().equals(ARTIST_CARD_PHOTO);
+                boolean artistCardModel = method.toString().equals(ARTIST_CARD_MODEL);
                 boolean npvLyricsState = method.toString().equals(NPV_LYRICS_STATE);
                 boolean npvCardLoader = method.toString().equals(NPV_CARD_LOADER);
                 boolean afterThrowable = false;
@@ -416,6 +431,34 @@ final class PackageLyssna {
                     if (scrollCardFetch && instruction instanceof ReferenceInstruction ref
                         && ref.getReference().toString().equals(HOST_LYRICS_FETCH)) {
                         wrappingScrollCardSingle = true;
+                    }
+                    if (artistCardBind && instruction instanceof ReferenceInstruction ref
+                        && ref.getReference().toString().equals(ARTIST_CARD_VIEWS)
+                        && instruction instanceof FiveRegisterInstruction call) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        edit.addInstruction(index, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE, call.getRegisterD(), 1,
+                            new ImmutableMethodReference(ARTIST_CARD, "prepare", List.of("Ljava/lang/Object;"), "V")));
+                        // The card itself is p0, the parameter before the model.
+                        edit.addInstruction(index + 2, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,
+                            implementation.getRegisterCount() - 2, 1,
+                            new ImmutableMethodReference(ARTIST_CARD, "arrange", List.of("Ljava/lang/Object;"), "V")));
+                        hooks++;
+                        index += 2;
+                    }
+                    if (artistCardPhoto && instruction instanceof WideLiteralInstruction ratio
+                        && (ratio.getWideLiteral() == ARTIST_PHOTO_WIDE || ratio.getWideLiteral() == ARTIST_PHOTO_TALL)) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        edit.replaceInstruction(index, new BuilderInstruction51l(Opcode.CONST_WIDE,
+                            ((OneRegisterInstruction) instruction).getRegisterA(), Double.doubleToRawLongBits(1 / 1.3)));
+                        hooks++;
+                    }
+                    if (artistCardModel && instruction instanceof ReferenceInstruction ref
+                        && ref.getReference().toString().equals(FORMAT_COUNT) && instruction instanceof FiveRegisterInstruction call) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        edit.replaceInstruction(index, new BuilderInstruction35c(Opcode.INVOKE_STATIC, 3,
+                            call.getRegisterC(), call.getRegisterD(), call.getRegisterE(), 0, 0,
+                            new ImmutableMethodReference(ARTIST_CARD, "listeners", List.of("Ljava/lang/Object;", "J"), "Ljava/lang/String;")));
+                        hooks++;
                     }
                     if (readingScrollSections && instruction.getOpcode() == Opcode.MOVE_RESULT_OBJECT) {
                         if (edit == null) edit = new MutableMethodImplementation(implementation);
