@@ -42,6 +42,7 @@ type Song = {
   status?: "loading" | "ready" | "missing" | "error";
 };
 
+type TtmlLine = ReturnType<typeof parseLocalTtml>["lines"][number];
 type Transport = { position: number; playing: boolean; duration: number };
 type AndroidHost = {
   ready(): void;
@@ -94,6 +95,16 @@ function normalizeWordSpacing(words: Word[]): Word[] {
   });
 }
 
+/** The TTML parser and the desktop renderer name these fields differently. */
+function forDesktop({ voiceColors, standaloneBackground, ttmlIndex, ...line }: TtmlLine): Line {
+  return {
+    ...(line as Line),
+    voice_colors: voiceColors,
+    standalone_background: standaloneBackground,
+    ttml_index: ttmlIndex,
+  };
+}
+
 function timingShift(offset: number) {
   const adjust = (time: number) => Math.max(0, time + offset);
   const word = (item: Word): Word => ({ ...item, start_ms: adjust(item.start_ms), end_ms: adjust(item.end_ms) });
@@ -119,7 +130,7 @@ function lyricsFor(song: Song): Lyrics | undefined {
           .flatMap((node) => node.textContent?.trim() || [])
         : [];
       if (instrumental || parsed?.lines.length) return {
-        lines: ((parsed?.lines ?? []) as Line[]).map(timingShift(doc.offset_ms ?? 0)),
+        lines: (parsed?.lines ?? []).map(forDesktop).map(timingShift(doc.offset_ms ?? 0)),
         synced: !!parsed?.synced,
         instrumental,
         source: doc.source || "lyssna",
