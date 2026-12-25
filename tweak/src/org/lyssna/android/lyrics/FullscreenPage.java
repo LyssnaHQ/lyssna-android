@@ -44,7 +44,8 @@ final class FullscreenPage {
 
     static void giveBack(LyricsWebView view) {
         open--;
-        if (waiting != null) {
+        view.whenGone(() -> { });
+        if (waiting != null || view.dead()) {
             view.destroy();
             return;
         }

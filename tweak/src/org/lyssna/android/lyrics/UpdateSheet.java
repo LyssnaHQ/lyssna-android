@@ -30,6 +30,10 @@ final class UpdateSheet extends Dialog {
         showing.show();
     }
 
+    static void forget(Activity activity) {
+        if (showing != null && showing.owner == activity) showing.dismiss();
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Window window = getWindow();
@@ -41,6 +45,7 @@ final class UpdateSheet extends Dialog {
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setDimAmount(0.6f);
         page = new LyricsWebView(owner, "update", (command, value) -> { }, this::dismiss);
+        page.whenGone(this::dismiss);
         setContentView(page, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setOnDismissListener(closed -> {
             if (showing == this) showing = null;

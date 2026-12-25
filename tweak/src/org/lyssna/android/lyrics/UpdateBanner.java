@@ -9,6 +9,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
 import android.text.TextUtils;
@@ -24,13 +25,15 @@ import android.widget.TextView;
 
 /** The strip above the mini player that says a new version is out, or has been installed. Use from the main thread. */
 final class UpdateBanner extends FrameLayout implements ViewTreeObserver.OnPreDrawListener {
-    // Spotify 9.2.4 names these now_playing_view_container, navigation_bar, spotify_mix_ui_bold and
+    // Spotify 9.2.4 names these content, now_playing_view_container, navigation_bar, spotify_mix_ui_bold and
     // spotify_mix_ui_regular.
+    private static final int APP = 0x7f0b0350;
     private static final int MINI_PLAYER = 0x7f0b0ad8;
     private static final int NAVIGATION = 0x7f0b0a92;
     private static final int BOLD = 0x7f090006;
     private static final int REGULAR = 0x7f09000d;
     private static final int HEIGHT = 64;
+    private static final int EDGE = 8;
     private static UpdateBanner showing;
 
     private final Activity activity;
@@ -48,7 +51,8 @@ final class UpdateBanner extends FrameLayout implements ViewTreeObserver.OnPreDr
         shape.setColor(0xff282828);
         shape.setCornerRadius(dp(12));
         shape.setStroke(Math.max(1, dp(1) / 2), 0x1fffffff);
-        setBackground(new RippleDrawable(ColorStateList.valueOf(0x1fffffff), shape, null));
+        setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x1fffffff), shape, null), dp(EDGE), 0, dp(EDGE), 0));
+        setPadding(dp(EDGE), 0, dp(EDGE), 0);
         setElevation(dp(8));
         setOnClickListener(view -> UpdateSheet.open(activity));
 
@@ -75,12 +79,10 @@ final class UpdateBanner extends FrameLayout implements ViewTreeObserver.OnPreDr
         if (showing != null && showing.activity == activity && showing.message.equals(version + installed)) return;
         remove();
         var banner = new UpdateBanner(activity, version, installed);
-        ViewGroup content = activity.findViewById(android.R.id.content);
-        if (content == null) return;
-        var place = new LayoutParams(LayoutParams.MATCH_PARENT, banner.dp(HEIGHT), Gravity.BOTTOM);
-        place.setMargins(banner.dp(8), 0, banner.dp(8), 0);
+        // Inside the app's own layout, so the side menu pushes and dims the banner with everything else.
+        if (!(activity.findViewById(APP) instanceof ViewGroup app)) return;
         banner.setAlpha(0);
-        content.addView(banner, place);
+        app.addView(banner, new ViewGroup.LayoutParams(LayoutParams.MATCH_PARENT, banner.dp(HEIGHT)));
         showing = banner;
     }
 

@@ -19,7 +19,14 @@ import java.lang.reflect.Field;
 
 /** Opens the Canvas video already bound to the Now Playing artwork. */
 public final class CanvasExpansion {
+    private static Dialog showing;
+    private static Activity owner;
+
     private CanvasExpansion() {}
+
+    static void forget(Activity activity) {
+        if (showing != null && owner == activity) showing.dismiss();
+    }
 
     public static void bind(View surface, Object holder) {
         Uri uri = canvasUri(holder);
@@ -58,7 +65,7 @@ public final class CanvasExpansion {
             if (base == context) return;
             context = base;
         }
-        if (!(context instanceof Activity activity) || activity.isFinishing() || activity.isDestroyed()) return;
+        if (showing != null || !(context instanceof Activity activity) || activity.isFinishing() || activity.isDestroyed()) return;
 
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar);
         var content = new FrameLayout(activity);
@@ -78,7 +85,11 @@ public final class CanvasExpansion {
         content.addView(close, closeLayout);
 
         dialog.setContentView(content);
-        dialog.setOnDismissListener(dismissed -> video.stopPlayback());
+        dialog.setOnDismissListener(dismissed -> {
+            showing = null;
+            owner = null;
+            video.stopPlayback();
+        });
         video.setOnPreparedListener(player -> {
             player.setLooping(true);
             player.setVolume(0f, 0f);
@@ -90,6 +101,8 @@ public final class CanvasExpansion {
             return true;
         });
         dialog.show();
+        showing = dialog;
+        owner = activity;
         Window window = dialog.getWindow();
         if (window != null) window.setLayout(-1, -1);
         video.setVideoURI(uri);

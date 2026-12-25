@@ -23,6 +23,10 @@ public final class LyssnaStartup extends ContentProvider {
 
             @Override public void onActivityDestroyed(Activity activity) {
                 UpdateBanner.forget(activity);
+                UpdateSheet.forget(activity);
+                CanvasExpansion.forget(activity);
+                LyricsWindow.forget(activity);
+                LyssnaPreferences.forget(activity);
             }
 
             @Override public void onActivityCreated(Activity activity, Bundle state) { }

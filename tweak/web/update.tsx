@@ -46,6 +46,10 @@ export function UpdateSheet() {
     return () => clearTimeout(timer);
   }, [closing]);
   const release = state?.release;
+  const withdrawn = state && !release;
+  useEffect(() => {
+    if (withdrawn) window.LyssnaAndroid?.close();
+  }, [withdrawn]);
   if (!release) return null;
   const { phase, installed, problem, percent } = state;
   const act = (command: string) => window.LyssnaAndroid?.update(command);

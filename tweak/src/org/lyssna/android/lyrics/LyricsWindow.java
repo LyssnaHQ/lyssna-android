@@ -1,13 +1,12 @@
 package org.lyssna.android.lyrics;
 
 import android.app.Activity;
-import android.app.Application;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Color;
 import android.os.Bundle;
-import android.view.View;
+import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.Window;
 
@@ -21,7 +20,6 @@ final class LyricsWindow extends Dialog {
     private static final long LONGEST_LEAVE_MS = 600;
     private static LyricsWindow showing;
     private static WeakReference<Activity> host = new WeakReference<>(null);
-    private static boolean watching;
 
     private final Activity owner;
     private InAppLyrics.LyricsPane pane;
@@ -31,6 +29,8 @@ final class LyricsWindow extends Dialog {
     private boolean entered;
     private boolean settled;
     private boolean leaving;
+    private boolean leaveOnceOpen;
+    private boolean ignoring;
 
     private LyricsWindow(Activity owner) {
         super(owner, android.R.style.Theme_Translucent_NoTitleBar);
@@ -40,22 +40,11 @@ final class LyricsWindow extends Dialog {
     /** Remembers the player's activity, which this window opens over. */
     static void watch(Context context) {
         Activity activity = activityOf(context);
-        if (activity == null) return;
-        host = new WeakReference<>(activity);
-        if (watching) return;
-        watching = true;
-        activity.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityDestroyed(Activity destroyed) {
-                if (showing != null && showing.owner == destroyed) showing.dismiss();
-            }
+        if (activity != null) host = new WeakReference<>(activity);
+    }
 
-            @Override public void onActivityCreated(Activity created, Bundle state) { }
-            @Override public void onActivityStarted(Activity started) { }
-            @Override public void onActivityResumed(Activity resumed) { }
-            @Override public void onActivityPaused(Activity paused) { }
-            @Override public void onActivityStopped(Activity stopped) { }
-            @Override public void onActivitySaveInstanceState(Activity saved, Bundle state) { }
-        });
+    static void forget(Activity closed) {
+        if (showing != null && showing.owner == closed) showing.dismiss();
     }
 
     static boolean open() {
@@ -105,12 +94,23 @@ final class LyricsWindow extends Dialog {
         pane.postDelayed(this::enter, LONGEST_WAIT_MS);
     }
 
+    /**
+     * The second tap of a double tap lands on the page's own button, which would close the page while it is still
+     * opening. Android's graphics driver can crash on that.
+     */
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) ignoring = !settled || leaving;
+        return ignoring || super.dispatchTouchEvent(event);
+    }
+
     @Override public void onBackPressed() {
-        leave();
+        if (settled) leave();
+        else leaveOnceOpen = true;
     }
 
     @Override public void dismiss() {
         if (showing == this) showing = null;
+        leaving = true;
         if (player != null) player.show();
         super.dismiss();
     }
@@ -162,6 +162,9 @@ final class LyricsWindow extends Dialog {
             pane.setBackgroundColor(0xff121212);
             pane.animate().alpha(1).setDuration(FADE_MS);
         }
-        pane.postDelayed(() -> settled = true, FADE_MS);
+        pane.postDelayed(() -> {
+            settled = true;
+            if (leaveOnceOpen) leave();
+        }, FADE_MS);
     }
 }

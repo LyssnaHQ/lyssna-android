@@ -137,7 +137,7 @@ public final class InAppLyrics {
             for (Object section : listed) keepBelowLyrics(section);
             listed.add(0, lyrics);
             return listed;
-        } catch (ReflectiveOperationException error) {
+        } catch (ReflectiveOperationException | RuntimeException error) {
             android.util.Log.w("LyssnaLyrics", "Could not arrange the Now Playing cards", error);
             return sections;
         }
@@ -603,12 +603,23 @@ public final class InAppLyrics {
                 setBackgroundColor(0xff121212);
                 return;
             }
-            view = new LyricsWebView(context, "npv", this::player, close);
+            setClipChildren(false);
+            setClipToPadding(false);
+            loadCard();
+        }
+
+        private void loadCard() {
+            if (view != null) {
+                removeView(view);
+                view.destroy();
+            }
+            view = new LyricsWebView(getContext(), "npv", this::player, close);
+            view.whenGone(this::loadCard);
+            if (song != null) view.setSong(song);
+            asleep = false;
             var layout = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
             // The card insets its content; reach past it so glow is not cut off. Match --card-inset and --lyric-top-bleed.
             layout.setMargins(-dp(CARD_INSET), -dp(TOP_BLEED), -dp(CARD_INSET), 0);
-            setClipChildren(false);
-            setClipToPadding(false);
             addView(view, layout);
         }
 
@@ -616,6 +627,7 @@ public final class InAppLyrics {
             super.onAttachedToWindow();
             if (!compact) {
                 view = FullscreenPage.take(getContext(), this::player, close);
+                view.whenGone(close);
                 addView(view, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
                 requestedKey = null;
             }
@@ -744,11 +756,11 @@ public final class InAppLyrics {
         }
 
         void enter() {
-            view.enter();
+            if (view != null) view.enter();
         }
 
         void leave(String places) {
-            view.leave(places);
+            if (view != null) view.leave(places);
         }
 
         private void showSong() {

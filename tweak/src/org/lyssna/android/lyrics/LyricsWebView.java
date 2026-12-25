@@ -39,7 +39,9 @@ final class LyricsWebView extends WebView {
     private final boolean compact;
     private BiConsumer<String, Long> player;
     private Runnable close;
+    private Runnable gone = () -> { };
     private boolean ready;
+    private boolean dead;
     private JSONObject song;
     private String transport = "{}";
     private String controls = "{}";
@@ -94,7 +96,11 @@ final class LyricsWebView extends WebView {
             }
 
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                return FullscreenPage.discard(LyricsWebView.this);
+                // Answering false would close the whole app.
+                dead = true;
+                ready = false;
+                if (!FullscreenPage.discard(LyricsWebView.this)) main.post(gone);
+                return true;
             }
         });
         addJavascriptInterface(new Native(), "LyssnaAndroid");
@@ -144,6 +150,22 @@ final class LyricsWebView extends WebView {
     void connect(BiConsumer<String, Long> player, Runnable close) {
         this.player = player;
         this.close = close;
+    }
+
+    /** Runs when Android has stopped the page, which then has to be replaced. */
+    void whenGone(Runnable action) {
+        gone = action;
+    }
+
+    boolean dead() {
+        return dead;
+    }
+
+    @Override public void destroy() {
+        dead = true;
+        ready = false;
+        LyssnaPreferences.unwatch(this);
+        super.destroy();
     }
 
     boolean ready() {
@@ -223,6 +245,7 @@ final class LyricsWebView extends WebView {
     public final class Native {
         @JavascriptInterface public void ready() {
             main.post(() -> {
+                if (dead) return;
                 ready = true;
                 if (!isAttachedToWindow()) onPause();
                 if (song != null) send("lyssnaSong", song.toString());
@@ -308,7 +331,8 @@ final class LyricsWebView extends WebView {
                 || (!"lyssna.org".equals(uri.getHost()) && !"lrc.red".equals(uri.getHost()))) return;
             main.post(() -> {
                 try {
-                    getContext().startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    getContext().startActivity(new Intent(Intent.ACTION_VIEW, uri)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (ActivityNotFoundException ignored) {
                     // The lyrics remain readable on devices with no browser.
                 }

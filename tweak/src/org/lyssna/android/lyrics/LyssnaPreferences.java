@@ -1,7 +1,10 @@
 package org.lyssna.android.lyrics;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -45,6 +48,19 @@ final class LyssnaPreferences {
 
     static void watch(LyricsWebView view) {
         VIEWS.add(view);
+    }
+
+    static void unwatch(LyricsWebView view) {
+        VIEWS.remove(view);
+    }
+
+    /** Frees the pages of a screen that has closed, once Android has taken it down. */
+    static void forget(Activity closed) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            for (LyricsWebView view : List.copyOf(VIEWS)) {
+                if (LyricsWindow.activityOf(view.getContext()) == closed) view.destroy();
+            }
+        });
     }
 
     static boolean hidesCard(Context context) {

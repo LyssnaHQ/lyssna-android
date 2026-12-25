@@ -40,7 +40,7 @@ final class PlayerExtras {
 
     private final View hostLines;
     private final FrameLayout holder;
-    private final LyricsWebView lines;
+    private LyricsWebView lines;
     private Object card;
     private View cover;
 
@@ -55,10 +55,7 @@ final class PlayerExtras {
         holder.setVisibility(View.GONE);
         holder.setContentDescription("Open lyrics");
         opensLyrics(holder);
-        lines = new LyricsWebView(context, "caption", (command, value) -> {
-            if (command.equals("caption")) show(value != 0);
-        }, () -> { });
-        holder.addView(lines, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        load();
         footer.addView(holder, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, CAPTION_HEIGHT)));
         footer.setClipChildren(false);
         if (footer.getParent() instanceof ViewGroup parent) parent.setClipChildren(false);
@@ -66,6 +63,20 @@ final class PlayerExtras {
             if (holder.getVisibility() == View.VISIBLE) centre(footer);
             return true;
         });
+    }
+
+    private void load() {
+        JSONObject song = lines == null ? null : lines.song();
+        if (lines != null) {
+            holder.removeView(lines);
+            lines.destroy();
+        }
+        lines = new LyricsWebView(holder.getContext(), "caption", (command, value) -> {
+            if (command.equals("caption")) show(value != 0);
+        }, () -> { });
+        lines.whenGone(this::load);
+        if (song != null) lines.setSong(song);
+        holder.addView(lines, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     /** Rests the lines midway between the bottom of the cover and what follows, by the title's capitals. */
