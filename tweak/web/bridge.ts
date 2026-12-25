@@ -81,6 +81,10 @@ export const rpc = async <T>(command: string, args?: Record<string, unknown>): P
     window.LyssnaAndroid?.openLink(args.url);
   } else if (command === "romanize_lyrics") {
     return romanize(args?.lines as SourceLine[]) as T;
+  } else if (command === "lyssna_capitals" || command === "lyssna_syllables") {
+    const answer = await fetch(`guide/${command.slice("lyssna_".length)}`);
+    if (!answer.ok) throw new Error("Word list unavailable");
+    return [answer.headers.get("etag") ?? "", await answer.text()] as T;
   }
   return undefined as T;
 };

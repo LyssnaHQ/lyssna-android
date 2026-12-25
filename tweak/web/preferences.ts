@@ -61,6 +61,8 @@ export const DEFAULTS = {
   lyrics_early_scroll: true,
   lyrics_early_scroll_ms: 200,
   experimental_word_sync: true,
+  estimate_syllables: false,
+  split_existing_words: false,
   lyric_offset_ms: 0,
   lyrics_hide_npv: true,
   lyrics_caption: true,

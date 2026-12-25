@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { useBackgroundBrightness } from "@desktop/ambience";
+import { presetOf } from "@desktop/animator-tuning";
 import { MicLoader } from "@desktop/brand";
 import { LyricsPage, TimedLyricsPreview } from "@desktop/components";
 import { displayScale } from "@desktop/lyric-size";
@@ -9,6 +10,7 @@ import { emptyState } from "@desktop/state";
 import type { AppState } from "@desktop/state";
 import type { Line, Lyrics, LyssnaCredit, LyssnaReviewer, PlayerRequest, Track, Word } from "@desktop/types";
 import { parseLocalTtml } from "@ttml";
+import { asOnDesktop } from "./desktop-lines";
 import { clean, fontStack, forPhone, withDefaults, type Settings } from "./preferences";
 import { DETAIL_FONT, withEastAsian } from "./fonts";
 import { Header, Transport as PlayerControls, type Controls } from "./player";
@@ -124,7 +126,7 @@ function timingShift(offset: number) {
     ...item,
     start_ms: adjust(item.start_ms),
     end_ms: adjust(item.end_ms),
-    words: normalizeWordSpacing(item.words.map(word)),
+    words: item.words.map(word),
     romanization_words: item.romanization_words && normalizeWordSpacing(item.romanization_words.map(word)),
     reading: item.reading && line(item.reading),
   });
@@ -142,7 +144,7 @@ function lyricsFor(song: Song): Lyrics | undefined {
           .flatMap((node) => node.textContent?.trim() || [])
         : [];
       if (instrumental || parsed?.lines.length) return {
-        lines: (parsed?.lines ?? []).map(forDesktop).map(timingShift(doc.offset_ms ?? 0)),
+        lines: asOnDesktop((parsed?.lines ?? []).map(forDesktop), !!parsed?.synced).map(timingShift(doc.offset_ms ?? 0)),
         synced: !!parsed?.synced,
         instrumental,
         source: doc.source || "lyssna",
@@ -221,6 +223,10 @@ function AndroidLyrics() {
   const font = withEastAsian(fontStack(settings), text);
   const npvSize = settings.lyric_size / 20;
   useBackgroundBrightness(settings.lyrics_background_brightness);
+  const preset = presetOf(settings.lyrics_animator);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.animator = preset;
+  }, [preset]);
   const containerRef = useRef<HTMLElement>(null);
   const [fitPx, setFitPx] = useState<number>();
   const widestWord = useMemo(() => longestWord(lyrics), [lyrics]);

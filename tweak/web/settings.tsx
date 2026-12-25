@@ -302,6 +302,12 @@ function Timing({ settings, change, playing }: PageProps & { playing?: Playing }
         label="Estimate missing word timing" checked={!!settings.experimental_word_sync}
         onChange={(experimental_word_sync) => change({ experimental_word_sync })}
       />
+      {settings.experimental_word_sync && (
+        <Switch
+          label="Split words into syllables" checked={!!settings.split_existing_words}
+          onChange={(split_existing_words) => change({ split_existing_words })}
+        />
+      )}
       <Range
         label="Delay for all songs" min={-10_000} max={10_000} step={50} value={delay} fallback={0} format={seconds}
         onChange={(value) => change({ lyric_offset_ms: -value || 0 })}
