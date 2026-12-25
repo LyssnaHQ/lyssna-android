@@ -220,6 +220,24 @@ function AndroidLyrics() {
     return () => observer.disconnect();
   }, [widestWord, settings.lyric_size, settings.lyrics_hide_artwork, font, npvSize]);
   useEffect(() => {
+    const scroll = containerRef.current?.querySelector(".lyric-scroll");
+    if (!scroll) return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) entry.target.toggleAttribute("data-far", !entry.isIntersecting);
+    }, { root: scroll, rootMargin: "50% 0px" });
+    const watch = () => {
+      observer.disconnect();
+      scroll.querySelectorAll(".lyric-line").forEach((line) => observer.observe(line));
+    };
+    watch();
+    const rows = new MutationObserver(watch);
+    rows.observe(scroll, { childList: true });
+    return () => {
+      rows.disconnect();
+      observer.disconnect();
+    };
+  }, [lyrics, settings]);
+  useEffect(() => {
     window.lyssnaSong = (song) => {
       setSong(song);
       setLyrics(lyricsFor(song));
