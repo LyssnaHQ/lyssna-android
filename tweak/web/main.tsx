@@ -330,7 +330,9 @@ function AndroidLyrics() {
   const status = song.status === "error" ? "Couldn’t load Lyssna lyrics"
     : song.status === "missing" || song.status === "ready" ? "No Lyssna lyrics for this track"
     : "Loading Lyssna lyrics…";
-  const placeholder = (
+  const placeholder = lyrics?.instrumental ? (
+    <div className="android-lyrics-status instrumental"><span>Instrumental</span></div>
+  ) : (
     <div className="android-lyrics-status" role="status">
       {isLoading && <MicLoader size={fullscreen ? 56 : 44} />}
       <span>{status}</span>
@@ -380,7 +382,7 @@ function AndroidLyrics() {
         <div className="player-wash" aria-hidden="true">
           {settings.lyrics_background === "animated" && song.artwork && <img src={song.artwork} alt="" />}
         </div>
-        {!lyrics && placeholder}
+        {(!lyrics || lyrics.instrumental) && placeholder}
         <Header settings={settings} saved={saved} uri={track?.uri} />
         <PlayerControls clock={clock} controls={controls} onPlayer={handlePlayer} />
       </LyricsPage>
@@ -394,7 +396,7 @@ function AndroidLyrics() {
   } else {
     content = (
       <article className="now-card lyric-preview">
-        {lyrics ? <TimedLyricsPreview state={state} onPlayer={handlePlayer} /> : placeholder}
+        {lyrics && !lyrics.instrumental ? <TimedLyricsPreview state={state} onPlayer={handlePlayer} /> : placeholder}
       </article>
     );
   }

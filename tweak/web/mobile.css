@@ -45,6 +45,17 @@ body {
   z-index: 1;
 }
 
+.android-lyrics-status.instrumental {
+  color: #fff;
+  font-family: var(--lyric-font);
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.android-lyrics.immersive .lyrics-instrumental-note {
+  display: none;
+}
+
 .android-lyrics.immersive .lyric-pinned-footer {
   padding-block-end: 4px;
 }
