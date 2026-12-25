@@ -49,7 +49,7 @@ final class PlayerStage {
             put(places, "seek", activity.findViewById(SEEK_BAR));
             put(places, "lyrics", activity.findViewById(PlayerExtras.LYRICS_BUTTON));
             View devices = activity.findViewById(DEVICES);
-            if (devices != null) {
+            if (devices != null && devices.isShown()) {
                 float density = density();
                 int[] at = at(devices);
                 places.put("devices", new JSONArray().put(at[0] / density + DEVICE_ICON)
@@ -59,7 +59,7 @@ final class PlayerStage {
                 var buttons = new ArrayList<View>();
                 for (int i = 0; i < row.getChildCount(); i++) {
                     View button = row.getChildAt(i);
-                    if (button.getVisibility() == View.VISIBLE && button.getWidth() > 0) buttons.add(button);
+                    if (button.isShown() && button.getWidth() > 0) buttons.add(button);
                 }
                 buttons.sort(Comparator.comparingInt(View::getLeft));
                 if (buttons.size() == BUTTON_NAMES.length) {
@@ -95,7 +95,7 @@ final class PlayerStage {
     }
 
     private void put(JSONObject places, String name, View view) throws JSONException {
-        if (view == null || view.getWidth() == 0) return;
+        if (view == null || !view.isShown() || view.getWidth() == 0) return;
         int[] at = at(view);
         places.put(name, new JSONArray().put((at[0] + view.getWidth() / 2f) / density())
             .put((at[1] + view.getHeight() / 2f) / density()));

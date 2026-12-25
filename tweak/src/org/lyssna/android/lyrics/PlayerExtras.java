@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -53,7 +54,7 @@ final class PlayerExtras {
         };
         holder.setVisibility(View.GONE);
         holder.setContentDescription("Open lyrics");
-        holder.setOnClickListener(view -> LyricsWindow.open());
+        opensLyrics(holder);
         lines = new LyricsWebView(context, "caption", (command, value) -> {
             if (command.equals("caption")) show(value != 0);
         }, () -> { });
@@ -177,7 +178,7 @@ final class PlayerExtras {
         button.setScaleType(ImageView.ScaleType.CENTER);
         button.setPadding(0, 0, 0, 0);
         button.setImageBitmap(microphone(context));
-        button.setOnClickListener(view -> LyricsWindow.open());
+        opensLyrics(button);
         // The row's constraints are Spotify's own renamed ones, so follow the buttons' place instead.
         row.addView(button, new ViewGroup.LayoutParams(size, size));
         row.getViewTreeObserver().addOnPreDrawListener(() -> {
@@ -185,6 +186,28 @@ final class PlayerExtras {
             button.setTranslationY(others.getTop() + (others.getHeight() - size) / 2f - button.getTop() - dp(context, 1));
             return true;
         });
+    }
+
+    /**
+     * Spotify hides or shows its controls when the background is tapped, and takes a tap on a view it did not
+     * place itself for one. It stops listening while a touch belongs to a child, so claim taps but not swipes.
+     */
+    private static void opensLyrics(View view) {
+        int slop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
+        float[] start = new float[2];
+        view.setOnTouchListener((touched, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                start[0] = event.getRawX();
+                start[1] = event.getRawY();
+                touched.getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (action == MotionEvent.ACTION_MOVE
+                && Math.hypot(event.getRawX() - start[0], event.getRawY() - start[1]) > slop) {
+                touched.getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return false;
+        });
+        view.setOnClickListener(tapped -> LyricsWindow.open());
     }
 
     private static Bitmap microphone(Context context) {
