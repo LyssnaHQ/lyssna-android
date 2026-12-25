@@ -95,13 +95,15 @@ public final class InAppLyrics {
         return MissingLyrics.fallbackSingle(single);
     }
 
-    /** Drops the quiz card, and adds the lyrics card Spotify's server leaves out for songs it has no lyrics for. */
+    /** Drops the quiz, keeps About the song under About the artist, and adds the lyrics card Spotify leaves out for some songs. */
     public static Iterable<?> arrangeSections(Iterable<?> sections, Object track) {
         try {
             Class<?> type = Class.forName("com.spotify.scrollsita.v1.Section");
             Method kind = type.getMethod("K");
             List<Object> listed = new ArrayList<>();
             boolean hasLyrics = false;
+            Object artist = null;
+            Object aboutSong = null;
             for (Object section : sections) {
                 String name = String.valueOf(kind.invoke(section));
                 if ("QUIZ".equals(name)) {
@@ -109,7 +111,14 @@ public final class InAppLyrics {
                     continue;
                 }
                 hasLyrics |= "LYRICS".equals(name);
+                if ("CREATOR_BIO".equals(name)) artist = section;
+                // Spotify's own name for About the song.
+                if ("MARTINI_ENTRY_POINT".equals(name)) aboutSong = section;
                 listed.add(section);
+            }
+            if (artist != null && aboutSong != null) {
+                listed.remove(aboutSong);
+                listed.add(listed.indexOf(artist) + 1, aboutSong);
             }
             boolean isTrack = String.valueOf(track.getClass().getMethod("uri").invoke(track)).startsWith(TRACK_PREFIX);
             if (hasLyrics || !isTrack) return listed;
