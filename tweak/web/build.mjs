@@ -17,6 +17,33 @@ const { default: react } = await import(pathToFileURL(requireDesktop.resolve("@v
 const frontend = resolve(desktop, "frontend");
 const pkg = JSON.parse(readFileSync(resolve(desktop, "package.json"), "utf8"));
 
+/** Android's web view can be too old for text-box (133) and scrollbar-width (121), so this spells them out. */
+const forOldWebViews = {
+  postcssPlugin: "lyssna-old-web-views",
+  OnceExit(sheet, { AtRule, Rule }) {
+    const extra = [];
+    const pseudo = (rule, name, styles) => {
+      const added = new Rule({ selectors: rule.selectors.map((selector) => selector + name) });
+      for (const [prop, value] of Object.entries(styles)) added.append({ prop, value });
+      return added;
+    };
+    sheet.walkDecls("text-box", ({ value, parent }) => {
+      if (value !== "trim-both cap alphabetic") return;
+      const fallback = new AtRule({ name: "supports", params: "not (text-box: trim-both cap alphabetic)" });
+      // Metropolis rises 0.795em above its baseline and falls 0.205em below; its capitals are 0.687em tall.
+      fallback.append(
+        pseudo(parent, "::before", { content: '""', display: "table", "margin-bottom": "calc((1em - 1lh) / 2 - 0.108em)" }),
+        pseudo(parent, "::after", { content: '""', display: "table", "margin-top": "calc((1em - 1lh) / 2 - 0.205em)" }),
+      );
+      extra.push([parent, fallback]);
+    });
+    sheet.walkDecls("scrollbar-width", ({ value, parent }) => {
+      if (value === "none") extra.push([parent, pseudo(parent, "::-webkit-scrollbar", { display: "none" })]);
+    });
+    for (const [rule, added] of extra) rule.after(added);
+  },
+};
+
 await build({
   configFile: false,
   root,
@@ -33,6 +60,7 @@ await build({
       { find: "@fontsource/metropolis", replacement: resolve(desktop, "node_modules/@fontsource/metropolis") },
     ],
   },
+  css: { postcss: { plugins: [forOldWebViews] } },
   plugins: [
     react({ include: /[\\/](frontend|web)[\\/].*\.[jt]sx?$/ }),
     {
