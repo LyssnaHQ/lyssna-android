@@ -679,10 +679,12 @@ public final class InAppLyrics {
                 Playing current = known != null && id.equals(known.id()) ? known : playback(id);
                 LyricSources.Result result = LyricSources.find(sources, new SourceLoader(client, id, current, sources),
                     lyrics -> isLyssnaSource(lyrics) || hasWordTiming(lyrics));
+                Optional<String> document = result.document()
+                    .map(lyrics -> isLyssnaSource(lyrics) ? client.withAppleCredit(lyrics) : lyrics);
                 if (result.complete()) {
-                    CATALOGUE.put(key, new Answer(result.document(), SystemClock.elapsedRealtime()));
+                    CATALOGUE.put(key, new Answer(document, SystemClock.elapsedRealtime()));
                 }
-                main.post(() -> showResult(key, result.document(), result.complete()));
+                main.post(() -> showResult(key, document, result.complete()));
             } catch (CancellationException ignored) {
                 // Another song took over.
             } catch (IOException | RuntimeException error) {

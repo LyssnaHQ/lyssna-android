@@ -119,6 +119,29 @@ public final class LyssnaLyricsClient {
         return fetchJson(API + "/v1/lyrics/lyssna/" + URLEncoder.encode(songId, "UTF-8"), true);
     }
 
+    /** Adds Apple Music to a Lyssna document's contributors when most of the sync is still Apple's. */
+    public String withAppleCredit(String documentJson) {
+        try {
+            JSONObject document = new JSONObject(documentJson);
+            JSONObject song = document.optJSONObject("song");
+            if (song == null || !"word".equals(document.optString("timing_kind"))) return documentJson;
+            JSONArray contributors = document.optJSONArray("contributors");
+            if (contributors == null) contributors = new JSONArray();
+            JSONObject credit = AppleCredit.share(contributors);
+            if (credit == null) return documentJson;
+            Optional<String> revisions = fetchJson(
+                API + "/v1/songs/" + URLEncoder.encode(song.optString("id"), "UTF-8") + "/revisions", true);
+            if (revisions.isEmpty()
+                || !AppleCredit.madeFromAppleWords(new JSONArray(revisions.get()), document.optString("revision_id"))) {
+                return documentJson;
+            }
+            return document.put("contributors", contributors.put(credit)).toString();
+        } catch (IOException | JSONException ignored) {
+            // The lyrics matter more than their full credit.
+            return documentJson;
+        }
+    }
+
     /** Resolves an ISRC from track metadata or Deezer search. */
     public String resolveIsrc(String isrc, String title, String artist, long durationMs) throws IOException {
         String code = normalizeIsrc(isrc);

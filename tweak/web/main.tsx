@@ -6,7 +6,7 @@ import { MicLoader } from "@desktop/brand";
 import { LyricsPage, TimedLyricsPreview } from "@desktop/components";
 import { emptyState } from "@desktop/state";
 import type { AppState } from "@desktop/state";
-import type { Line, Lyrics, LyssnaCredit, PlayerRequest, Track, Word } from "@desktop/types";
+import type { Line, Lyrics, LyssnaCredit, LyssnaReviewer, PlayerRequest, Track, Word } from "@desktop/types";
 import { parseLocalTtml } from "@ttml";
 import { clean, fontStack, forPhone, withDefaults, type Settings } from "./preferences";
 import { SettingsScreen, type Playing } from "./settings";
@@ -29,6 +29,7 @@ type Catalogue = {
   instrumental?: boolean;
   song?: { id?: string; title?: string; artists?: string[]; album?: string; duration_ms?: number; instrumental?: boolean };
   contributors?: LyssnaCredit[];
+  reviewers?: LyssnaReviewer[];
   credit?: { text: string; url: string };
 };
 
@@ -138,6 +139,7 @@ function lyricsFor(song: Song): Lyrics | undefined {
         source_credit: doc.credit,
         song_id: doc.song?.id,
         credits: doc.contributors,
+        reviewers: doc.reviewers,
         songwriters: writers,
       };
     } catch {
