@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 
 import java.lang.ref.WeakReference;
 
@@ -75,14 +76,22 @@ final class LyricsWindow extends Dialog {
         return context instanceof Activity activity ? activity : null;
     }
 
+    static void drawBehindBars(Window window) {
+        window.setDecorFitsSystemWindows(false);
+        // The translucent theme leaves this out, and Android then paints the bars black.
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        window.setStatusBarContrastEnforced(false);
+        window.setNavigationBarContrastEnforced(false);
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Window window = getWindow();
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         window.setWindowAnimations(0);
-        window.setDecorFitsSystemWindows(false);
-        window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.TRANSPARENT);
+        drawBehindBars(window);
         player = new PlayerStage(owner);
         pane = InAppLyrics.fullscreenPane(owner, player.places(), this::leave, this::enter, this::finish);
         // Nearly clear rather than hidden, so the page draws before it fades in.

@@ -3,7 +3,6 @@ package org.lyssna.android.lyrics;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -39,9 +38,7 @@ final class UpdateSheet extends Dialog {
         Window window = getWindow();
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         window.setWindowAnimations(0);
-        window.setDecorFitsSystemWindows(false);
-        window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.TRANSPARENT);
+        LyricsWindow.drawBehindBars(window);
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setDimAmount(0.6f);
         page = new LyricsWebView(owner, "update", (command, value) -> { }, this::dismiss);

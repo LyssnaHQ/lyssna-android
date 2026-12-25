@@ -5,11 +5,13 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.Toast;
@@ -83,6 +85,12 @@ public final class CanvasExpansion {
         var closeLayout = new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.END);
         closeLayout.setMargins(margin, margin, margin, margin);
         content.addView(close, closeLayout);
+        content.setOnApplyWindowInsetsListener((target, insets) -> {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            closeLayout.setMargins(margin, margin + bars.top, margin + bars.right, margin);
+            close.setLayoutParams(closeLayout);
+            return WindowInsets.CONSUMED;
+        });
 
         dialog.setContentView(content);
         dialog.setOnDismissListener(dismissed -> {
