@@ -72,6 +72,11 @@ public final class InAppLyrics {
         }
     }
 
+    /** Called while Compose draws the card's title, which then redraws whenever the lyrics' source changes. */
+    public static String cardTitle(String title) {
+        return CardTitle.fromLyssna() ? "Lyssna Lyrics" : title;
+    }
+
     public static void renderFullscreen(Object element, Object props, Object modifier, Object layout,
                                         Object composer, int changed, int defaults) {
         ComposeBridge bridge = ComposeBridge.INSTANCE;
@@ -502,6 +507,36 @@ public final class InAppLyrics {
         }
     }
 
+    /** Spotify's build of Compose's mutableStateOf, read by the title and set by the lyrics under it. */
+    private static final class CardTitle {
+        private static final Object STATE = create();
+
+        private static Object create() {
+            try {
+                return Class.forName("p.wi71").getMethod("J", Object.class).invoke(null, false);
+            } catch (ReflectiveOperationException error) {
+                android.util.Log.w("LyssnaLyrics", "Could not track the lyrics card's title", error);
+                return null;
+            }
+        }
+
+        static boolean fromLyssna() {
+            try {
+                return STATE != null && (boolean) STATE.getClass().getMethod("getValue").invoke(STATE);
+            } catch (ReflectiveOperationException error) {
+                return false;
+            }
+        }
+
+        static void set(boolean fromLyssna) {
+            try {
+                if (STATE != null) STATE.getClass().getMethod("setValue", Object.class).invoke(STATE, fromLyssna);
+            } catch (ReflectiveOperationException error) {
+                android.util.Log.w("LyssnaLyrics", "Could not change the lyrics card's title", error);
+            }
+        }
+    }
+
     private static final class LyricsPane extends LinearLayout {
         private static final int CARD_INSET = 16;
         private static final int TOP_BLEED = 28;
@@ -689,6 +724,7 @@ public final class InAppLyrics {
             if (next.equals(status) && Objects.equals(found, catalogue)) return;
             catalogue = found;
             status = next;
+            if (compact) CardTitle.set(isLyssnaSource(catalogue));
             setCardVisible(!status.equals("missing"));
             showSong();
         }

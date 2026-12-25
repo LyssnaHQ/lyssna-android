@@ -42,6 +42,7 @@ final class PackageLyssna {
     private static final String LYSSNA_PACKAGE = "org.lyssna.android";
     private static final String MEDIA_SESSION = "Landroid/media/session/MediaSession;";
     private static final String NPV_CARD = "Lp/kdt1;->a(Lp/tkh0;Lp/j8y;Lp/j8y;Lp/j8y;Lp/j8y;Lp/j8y;Lp/tzo0;Lp/j8y;Lp/bn50;Lp/lvk;I)V";
+    private static final String READ_STRING = "Lp/z50;->h(Lp/pw50;IILp/pw50;Z)Ljava/lang/String;";
     private static final String NPV_CARD_HEADER = "Lp/idt1;->b(Lp/j8y;Lp/j8y;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ZZZZLjava/lang/String;Lp/tzo0;Lp/j8y;Lp/lvk;II)V";
     private static final String FULLSCREEN_ACTIVITY = "com.spotify.lyrics.fullscreenview.page.LyricsFullscreenPageActivity";
     private static final String FULLSCREEN_CREATE = "L" + FULLSCREEN_ACTIVITY.replace('.', '/') + ";->onCreate(Landroid/os/Bundle;)V";
@@ -114,7 +115,7 @@ final class PackageLyssna {
             int fullscreenAndLoader = patchDex(apk, "classes9.dex", patched);
             int npvState = patchDex(apk, "classes10.dex", patched);
             int artistPhoto = patchDex(apk, "classes11.dex", patched);
-            if (playback != 5 || mapperAndCard != 6 || cardList != 2 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 4 || npvState != 1 || artistCard != 1 || artistPhoto != 2
+            if (playback != 5 || mapperAndCard != 7 || cardList != 2 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 4 || npvState != 1 || artistCard != 1 || artistPhoto != 2
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -340,6 +341,7 @@ final class PackageLyssna {
                 boolean afterThrowable = false;
                 boolean wrappingScrollCardSingle = false;
                 boolean readingScrollSections = false;
+                boolean readingCardTitle = false;
                 int failure = 0;
                 int nopRemaining = 0;
                 for (var instruction : original) {
@@ -493,6 +495,19 @@ final class PackageLyssna {
                         edit.replaceInstruction(index, new BuilderInstruction11n(Opcode.CONST_4, register, 0));
                         checkingHostLyrics = false;
                         hooks++;
+                    }
+                    if (readingCardTitle && instruction.getOpcode() == Opcode.MOVE_RESULT_OBJECT) {
+                        if (edit == null) edit = new MutableMethodImplementation(implementation);
+                        int target = ((OneRegisterInstruction) instruction).getRegisterA();
+                        edit.addInstruction(index + 1, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE, target, 1,
+                            new ImmutableMethodReference(ADDON, "cardTitle", List.of("Ljava/lang/String;"), "Ljava/lang/String;")));
+                        edit.addInstruction(index + 2, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, target));
+                        readingCardTitle = false;
+                        hooks++;
+                        index += 2;
+                    }
+                    if (npvCard && instruction instanceof ReferenceInstruction ref && ref.getReference().toString().equals(READ_STRING)) {
+                        readingCardTitle = true;
                     }
                     if (npvCard && instruction instanceof ReferenceInstruction ref) {
                         String target = ref.getReference().toString();
