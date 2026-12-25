@@ -29,7 +29,7 @@
   background: #121212;
 }
 
-.phone-settings :is(h1, h2, .phone-pill > span, .update-hero > button > span, .phone-label > span, .phone-bar span, .phone-tiles span, .phone-badge > span, .row-icon b, output) {
+.phone-settings :is(h1, h2, .phone-pill > span, .update-hero > button > span, .phone-label > span, .phone-bar span, .phone-tiles span, .phone-badge > span, .account-code > span, .row-icon b, output) {
   text-box: trim-both cap alphabetic;
 }
 
@@ -717,6 +717,34 @@
   background: #ffffff1f;
   color: #fff;
   font: 700 15px/1 Metropolis, "Segoe UI", sans-serif;
+}
+
+.update-hero > button + button {
+  margin-top: 10px;
+  background: none;
+}
+
+.account-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.account-code {
+  margin-top: 22px;
+  padding: 22px 26px;
+  border-radius: 16px;
+  background: #ffffff14;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  line-height: 1;
+}
+
+.account-code > span {
+  display: block;
+  margin-inline-end: -0.18em;
 }
 
 .update-hero > button > span {

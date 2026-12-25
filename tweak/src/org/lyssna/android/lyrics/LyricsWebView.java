@@ -37,6 +37,7 @@ final class LyricsWebView extends WebView {
     private static final String UPDATE = PREFIX + "update/";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final boolean compact;
+    private final boolean settings;
     private BiConsumer<String, Long> player;
     private Runnable close;
     private Runnable gone = () -> { };
@@ -49,6 +50,7 @@ final class LyricsWebView extends WebView {
     LyricsWebView(Context context, String mode, BiConsumer<String, Long> player, Runnable close) {
         super(context);
         compact = "npv".equals(mode);
+        settings = "settings".equals(mode);
         connect(player, close);
         LyssnaPreferences.watch(this);
         setBackgroundColor(Color.TRANSPARENT);
@@ -228,6 +230,10 @@ final class LyricsWebView extends WebView {
         if (ready) send("lyssnaUpdate", LyssnaUpdates.state(getContext()));
     }
 
+    void accountChanged() {
+        if (ready && settings) send("lyssnaAccount", LyssnaAccount.state(getContext()));
+    }
+
     void preferencesChanged() {
         if (ready) send("lyssnaPreferences", LyssnaPreferences.read(getContext()).toString());
     }
@@ -271,8 +277,21 @@ final class LyricsWebView extends WebView {
             }
         }
 
-        @JavascriptInterface public void savePreferences(String json) {
-            main.post(() -> LyssnaPreferences.save(getContext(), json));
+        @JavascriptInterface public void changePreferences(String patch) {
+            // The settings screen shows its own changes at once. Hearing back would undo a drag's later steps.
+            main.post(() -> LyssnaPreferences.change(getContext(), patch, settings ? LyricsWebView.this : null));
+        }
+
+        @JavascriptInterface public void resetPreferences() {
+            main.post(() -> LyssnaPreferences.reset(getContext()));
+        }
+
+        /** Runs an account command. The page hears back through lyssnaAccount. */
+        @JavascriptInterface public void account(String command) {
+            main.post(() -> {
+                LyssnaAccount.command(getContext(), command);
+                accountChanged();
+            });
         }
 
         /** Runs an update command. The page hears back through lyssnaUpdate. */

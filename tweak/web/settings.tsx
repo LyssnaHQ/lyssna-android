@@ -14,20 +14,22 @@ import { Logo } from "@desktop/brand";
 import { MARKER_COLOURS } from "@desktop/highlighter";
 import { Toggle } from "@desktop/setting-row";
 import { WORD_FILTERS, type WordFilter } from "@desktop/word-filter";
+import { Account, AccountLink, useAccount, type AccountState } from "./account";
 import { LyricSample, SampleSong, SAMPLE_COVER, type LiveSong } from "./lyric-sample";
 import {
-  clean, DEFAULTS, DESKTOP_SIZE, FONTS, readTransfer, SOURCES, withDefaults, writeTransfer, type Settings,
+  clean, DEFAULTS, DESKTOP_SIZE, fontOf, FONTS, readTransfer, SOURCES, withDefaults, writeTransfer, type Settings,
 } from "./preferences";
 import { Action, Centred, Choice, Link, Picks, Range, RowIcon, RowText, Section, Switch } from "./settings-controls";
 import { useUpdate, type UpdateState } from "./update";
 import "./settings.css";
 
 type Saved = Partial<Settings>;
-type Page = "appearance" | "animator" | "timing" | "sources" | "declutter" | "transfer" | "updates";
+type Page = "account" | "appearance" | "animator" | "timing" | "sources" | "declutter" | "transfer" | "updates";
 export type Playing = { uri: string; title?: string; artist?: string; artwork?: string };
 type PageProps = { settings: Settings; change: (patch: Saved) => void };
 
 const TITLES: Record<Page, string> = {
+  account: "Lyssna account",
   appearance: "Appearance",
   animator: "Animator presets",
   timing: "Timing",
@@ -57,9 +59,9 @@ const sizeOf = (settings: Settings) => Math.round((settings.lyric_size / DESKTOP
 // Saved offsets move the lyric clock forward, so a delay is the opposite.
 const delayOf = (settings: Settings) => -(settings.lyric_offset_ms ?? 0) || 0;
 
-function Home({ settings, update }: { settings: Settings; update?: UpdateState }) {
+function Home({ settings, update, account }: { settings: Settings; update?: UpdateState; account?: AccountState }) {
   const background = BACKGROUNDS.find(([id]) => id === settings.lyrics_background)?.[1];
-  const font = FONTS.find(([id]) => id === settings.lyric_font)?.[1];
+  const font = FONTS.find(([id]) => id === fontOf(settings))?.[1];
   const off = settings.lyrics_sources_disabled ?? [];
   const sources = (settings.lyrics_source_order ?? []).filter((id) => !off.includes(id))
     .map((id) => SOURCES.find(([source]) => source === id)?.[1]);
@@ -82,6 +84,7 @@ function Home({ settings, update }: { settings: Settings; update?: UpdateState }
           onClick={() => go("sources")}
         />
       </Section>
+      <AccountLink account={account} onClick={() => go("account")} />
       <Section title="App">
         <Link
           icon={ListFilter} label={TITLES.declutter} help={settings.lyrics_hide_npv ? "Lyrics card hidden" : "Lyrics card shown"}
@@ -139,10 +142,10 @@ function Appearance({ settings, change }: PageProps) {
       </Section>
       <Section title="Type">
         <Choice
-          icon={Type} label="Lyrics font" value={settings.lyric_font ?? ""}
+          icon={Type} label="Lyrics font" value={fontOf(settings)}
           options={FONTS.map(([id, name]) => [id, name] as const)}
           draw={(id) => <b className="font-tile" style={{ fontFamily: FONTS.find(([font]) => font === id)![2] }}>Aa</b>}
-          onChange={(lyric_font) => change({ lyric_font })}
+          onChange={(lyric_font) => change({ lyric_font, lyrics_font_enabled: true })}
         />
         <Range
           icon={ALargeSmall} label="Lyrics size" min={70} max={170} step={5} format={percent}
@@ -160,7 +163,11 @@ function Appearance({ settings, change }: PageProps) {
         {toggle(AlignRight, "lyrics_right_align", "Align lyrics right")}
         {toggle(FlipHorizontal2, "lyrics_flip_duet", "Flip duet sides")}
         {toggle(MoveHorizontal, "lyrics_wide_duet", "Wide duet lines")}
-        {toggle(Heading, "lyrics_section_headings", "Show lyric section headers")}
+        <Switch
+          icon={Heading} label="Show lyric section headers"
+          checked={settings.lyrics_sections !== false && settings.lyrics_section_headings !== false}
+          onChange={(on) => change({ lyrics_section_headings: on, ...(on && { lyrics_sections: true }) })}
+        />
         {toggle(AudioLines, "lyrics_simple", "Simple word animation")}
         {toggle(Blend, "lyrics_minimal", "Fade completed lines")}
         {settings.lyrics_minimal && toggle(Rows3, "lyrics_keep_overlaps", "Keep overlapping lines")}
@@ -522,7 +529,9 @@ function Updates({ settings, change, update }: PageProps & { update?: UpdateStat
   );
 }
 
-function Transfer({ saved, replace }: { saved: Saved; replace: (saved: Saved) => void }) {
+function Transfer({ saved, synced, replace, reset }: {
+  saved: Saved; synced: boolean; replace: (saved: Saved) => void; reset: () => void;
+}) {
   const [notice, setNotice] = useState("");
   const [asking, setAsking] = useState(false);
   useEffect(() => {
@@ -561,14 +570,16 @@ function Transfer({ saved, replace }: { saved: Saved; replace: (saved: Saved) =>
             <button type="button" className="phone-pill" onClick={() => setAsking(false)}><span>Cancel</span></button>
             <button
               type="button" className="phone-pill danger"
-              onClick={() => { replace({}); setAsking(false); setNotice("Settings reset."); }}
+              onClick={() => { reset(); setAsking(false); setNotice("Settings reset."); }}
             >
               <span>Reset</span>
             </button>
           </div>
         ) : (
           <Action
-            icon={RotateCcw} label="Reset all settings" help="Includes delays and saved animator presets." danger
+            icon={RotateCcw} label="Reset all settings" danger
+            help={synced ? "Includes delays and saved animator presets. Your account keeps its copy, and syncing turns off."
+              : "Includes delays and saved animator presets."}
             disabled={!Object.keys(saved).length} onClick={() => setAsking(true)}
           />
         )}
@@ -597,13 +608,14 @@ function useKeyFocus() {
   }, []);
 }
 
-export function SettingsScreen({ saved, onSave, playing, live }: {
-  saved: Saved; onSave: (saved: Saved) => void; playing?: Playing; live?: LiveSong;
+export function SettingsScreen({ saved, onSave, onReset, playing, live }: {
+  saved: Saved; onSave: (saved: Saved) => void; onReset: () => void; playing?: Playing; live?: LiveSong;
 }) {
   const [page, setPage] = useState(currentPage);
   const places = useRef(new Map<string, number>());
   const leaving = useRef(false);
   const update = useUpdate();
+  const account = useAccount();
   useKeyFocus();
   useEffect(() => {
     let shown = currentPage();
@@ -646,8 +658,9 @@ export function SettingsScreen({ saved, onSave, playing, live }: {
             : page === "sources" ? <Sources {...props} />
             : page === "declutter" ? <Declutter {...props} />
             : page === "updates" ? <Updates {...props} update={update} />
-            : page === "transfer" ? <Transfer saved={saved} replace={onSave} />
-            : <Home settings={settings} update={update} />}
+            : page === "transfer" ? <Transfer saved={saved} synced={!!account?.sync} replace={onSave} reset={onReset} />
+            : page === "account" ? <Account account={account} />
+            : <Home settings={settings} update={update} account={account} />}
         </div>
       </SampleSong>
     </main>

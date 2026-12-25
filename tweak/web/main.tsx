@@ -9,11 +9,12 @@ import { displayScale } from "@desktop/lyric-size";
 import { emptyState } from "@desktop/state";
 import type { AppState } from "@desktop/state";
 import type { Lyrics, PlayerRequest } from "@desktop/types";
-import { clean, fontStack, forPhone, withDefaults, type Settings } from "./preferences";
+import { changes, clean, fontStack, forPhone, withDefaults, type Settings } from "./preferences";
 import { DETAIL_FONT, withEastAsian } from "./fonts";
 import { Header, Transport as PlayerControls, type Controls } from "./player";
 import { follow, lyricsFor, stopped, trackFor, useFarLines, useFittedSize, type Song, type Transport } from "./song";
 import { SettingsScreen, type Playing } from "./settings";
+import type { AccountState } from "./account";
 import { UpdateSheet, type UpdateState } from "./update";
 import { enter, holdEntrance, leave, type Places } from "./stage-motion";
 import "@fontsource-variable/inter/opsz.css";
@@ -36,7 +37,12 @@ type AndroidHost = {
   openLink(url: string): void;
   /** The saved settings and the playing song, as JSON. */
   preferences(): string;
-  savePreferences(json: string): void;
+  /** Saves a change, given as a JSON merge patch. */
+  changePreferences(patch: string): void;
+  /** Forgets every setting, and stops following the account's. */
+  resetPreferences(): void;
+  /** Runs an account command, answered through lyssnaAccount. */
+  account(command: string): void;
   openSettings(): void;
   /** Runs an update command, answered through lyssnaUpdate. */
   update(command: string): void;
@@ -61,6 +67,7 @@ declare global {
     lyssnaPreferences?: (saved: unknown) => void;
     lyssnaImport?: (text: string, error?: string) => void;
     lyssnaUpdate?: (state: UpdateState) => void;
+    lyssnaAccount?: (state: AccountState) => void;
     lyssnaClose?: () => void;
     lyssnaExported?: (notice: string) => void;
   }
@@ -238,24 +245,35 @@ function AndroidSettings() {
   const [{ saved, song }, setStored] = useState(stored);
   const [heard, setHeard] = useState<{ song: Song; lyrics?: Lyrics }>();
   const [clock, setClock] = useState(stopped);
-  const save = useCallback((next: Partial<Settings>) => {
+  const latest = useRef(saved);
+  const show = useCallback((next: Partial<Settings>) => {
+    latest.current = next;
     setStored((current) => ({ ...current, saved: next }));
-    window.LyssnaAndroid?.savePreferences(JSON.stringify(next));
   }, []);
+  const save = useCallback((next: Partial<Settings>) => {
+    window.LyssnaAndroid?.changePreferences(JSON.stringify(changes(latest.current, next)));
+    show(next);
+  }, [show]);
+  const reset = useCallback(() => {
+    window.LyssnaAndroid?.resetPreferences();
+    show({});
+  }, [show]);
   // A layout effect, as the screen's own effects expect the page to be ready.
   useLayoutEffect(() => {
     window.lyssnaSong = (next) => setHeard({ song: next, lyrics: lyricsFor(next) });
     window.lyssnaTransport = (next) => setClock((prev) => follow(prev, next));
+    window.lyssnaPreferences = (next) => show(clean(next));
     window.LyssnaAndroid?.ready();
     return () => {
       delete window.lyssnaSong;
       delete window.lyssnaTransport;
+      delete window.lyssnaPreferences;
     };
-  }, []);
+  }, [show]);
   const playing = heard?.song.id ? { ...heard.song, uri: "spotify:track:" + heard.song.id } : song;
   const live = heard?.lyrics?.synced && heard.lyrics.lines.length && clock.playing
     ? { song: heard.song, lyrics: heard.lyrics, clock } : undefined;
-  return <SettingsScreen saved={saved} onSave={save} playing={playing} live={live} />;
+  return <SettingsScreen saved={saved} onSave={save} onReset={reset} playing={playing} live={live} />;
 }
 
 if (mode === "settings") document.documentElement.dataset.screen = "settings";

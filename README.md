@@ -25,6 +25,7 @@ Open settings from **Lyssna Settings** in the side menu (tap your picture), from
 - **Sources:** turn Lyssna Lyrics, Apple Music, lrc.red and Spotify on or off and set their order. lrc.red and Spotify only fill gaps, and lrc.red’s AI syncs are never used.
 - **Spotify declutter:** show the Now Playing lyrics card (off by default), hide the lines above the song title, or stop a tap from expanding Canvas.
 - **Settings transfer:** import and export the same settings file Lyssna for desktop uses.
+- **Lyssna account:** sign in through lyssna.org and turn on **Sync settings** to keep settings, song delays and animator presets the same in every Lyssna app. Settings only Android has, such as the declutter options, stay on the device, apart from the lyrics card.
 - **Updates:** the installed versions of Lyssna and Spotify, and whether to check for new ones.
 
 ## Updates

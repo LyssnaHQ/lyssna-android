@@ -15,10 +15,12 @@ public final class LyssnaStartup extends ContentProvider {
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity activity) {
                 LyssnaUpdates.resumed(activity);
+                LyssnaAccount.resumed(activity);
             }
 
             @Override public void onActivityPaused(Activity activity) {
                 LyssnaUpdates.paused(activity);
+                LyssnaAccount.paused();
             }
 
             @Override public void onActivityDestroyed(Activity activity) {

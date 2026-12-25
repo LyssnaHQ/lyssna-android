@@ -35,11 +35,33 @@ final class LyssnaPreferences {
         return current;
     }
 
-    static void save(Context context, String json) {
-        JSONObject next = parse(json);
+    /** Saves a page's change, given as a JSON merge patch, as the page may not know every saved setting. */
+    static void change(Context context, String patch, LyricsWebView from) {
+        try {
+            save(context, SettingsSync.patched(read(context), new JSONObject(patch)), from);
+            LyssnaAccount.settingsChanged();
+        } catch (JSONException error) {
+            android.util.Log.w("LyssnaLyrics", "Could not save the settings", error);
+        }
+    }
+
+    static void replace(Context context, JSONObject next) {
+        save(context, next, null);
+    }
+
+    static void reset(Context context) {
+        LyssnaAccount.stopSync(context);
+        save(context, new JSONObject(), null);
+    }
+
+    private static void save(Context context, JSONObject next, LyricsWebView from) {
         values = next;
         store(context).edit().putString(KEY, next.toString()).apply();
-        for (LyricsWebView view : VIEWS) view.preferencesChanged();
+        for (LyricsWebView view : VIEWS) if (view != from) view.preferencesChanged();
+    }
+
+    static void accountChanged() {
+        for (LyricsWebView view : VIEWS) view.accountChanged();
     }
 
     static void updateChanged() {

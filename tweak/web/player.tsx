@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, Ellipsis, Metronome, Minus, MicVocal, Plus, Shuffle, Smartphone } from "lucide-react";
 import { formatTime } from "@desktop/state";
 import type { PlayerRequest } from "@desktop/types";
-import type { Settings } from "./preferences";
+import { changes, type Settings } from "./preferences";
 
 export type Controls = { shuffle?: boolean; repeat?: "off" | "context" | "track"; remote?: boolean };
 type Clock = { position: number; duration: number; playing: boolean; at: number; revision: number };
@@ -20,7 +20,9 @@ export function Header({ settings, saved, uri }: { settings: Settings; saved: Pa
     const offsets = { ...saved.lyric_song_offsets };
     if (next) offsets[uri] = -Math.max(-DELAY_LIMIT, Math.min(DELAY_LIMIT, next));
     else delete offsets[uri];
-    window.LyssnaAndroid?.savePreferences(JSON.stringify({ ...saved, lyric_song_offsets: offsets }));
+    window.LyssnaAndroid?.changePreferences(JSON.stringify({
+      lyric_song_offsets: changes(saved.lyric_song_offsets ?? {}, offsets),
+    }));
   };
   return (
     <>

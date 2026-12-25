@@ -26,8 +26,10 @@ export const FONTS = [
   ["monospace", "Monospaced", "monospace"],
 ] as const;
 
+/** The chosen font. The desktop app can turn its choice off without forgetting it. */
+export const fontOf = (settings: Settings) => settings.lyrics_font_enabled === false ? "" : settings.lyric_font ?? "";
 export const fontStack = (settings: Settings) =>
-  FONTS.find(([id]) => id === settings.lyric_font)?.[2] ?? FONTS[0][2];
+  FONTS.find(([id]) => id === fontOf(settings))?.[2] ?? FONTS[0][2];
 
 /** What the settings screen can change, at its starting values. */
 export const DEFAULTS = {
@@ -38,11 +40,13 @@ export const DEFAULTS = {
   lyrics_artwork_right: false,
   lyrics_pinned_footer: "no_writers",
   lyric_font: "",
+  lyrics_font_enabled: true,
   lyric_size: DESKTOP_SIZE,
   lyrics_word_filter: "off",
   lyrics_right_align: false,
   lyrics_flip_duet: false,
   lyrics_wide_duet: true,
+  lyrics_sections: true,
   lyrics_section_headings: true,
   lyrics_simple: false,
   lyrics_minimal: false,
@@ -115,6 +119,7 @@ export function clean(input: unknown): Partial<Settings> {
       preset: presetOf(animator),
       ...(animator.custom ? { custom: cleanAnimatorValues(animator.custom) } : {}),
       ...(animator.saved ? { saved: cleanSavedPresets(animator.saved) } : {}),
+      ...(typeof animator.selected === "string" ? { selected: animator.selected } : {}),
     };
   }
   if (values.lyric_song_offsets) {
@@ -132,6 +137,21 @@ export function clean(input: unknown): Partial<Settings> {
     result.lyrics_sources_disabled = strings(values.lyrics_sources_disabled).filter((id) => SOURCE_IDS.includes(id));
   }
   return result as Partial<Settings>;
+}
+
+const matches = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What turns `before` into `now`, as a JSON merge patch. */
+export function changes(before: object, now: object): Record<string, unknown> {
+  const [from, to] = [record(before), record(now)];
+  const patch: Record<string, unknown> = {};
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    const [a, b] = [from[key], to[key]];
+    if (matches(a, b)) continue;
+    const nested = [a, b].some((value) => value && typeof value === "object" && !Array.isArray(value));
+    patch[key] = nested ? changes(record(a), record(b)) : b ?? null;
+  }
+  return patch;
 }
 
 const base: Settings = {
