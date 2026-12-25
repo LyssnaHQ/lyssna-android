@@ -15,6 +15,7 @@ import { clean, fontStack, forPhone, withDefaults, type Settings } from "./prefe
 import { DETAIL_FONT, withEastAsian } from "./fonts";
 import { Header, Transport as PlayerControls, type Controls } from "./player";
 import { SettingsScreen, type Playing } from "./settings";
+import { enter, holdEntrance, leave, type Places } from "./stage-motion";
 import "@fontsource-variable/inter/opsz.css";
 import "@fontsource/metropolis/latin-400.css";
 import "@fontsource/metropolis/latin-500.css";
@@ -74,6 +75,10 @@ declare global {
     lyssnaTransport?: (transport: Transport) => void;
     /** A page kept loaded out of sight is now on screen. */
     lyssnaOpen?: (transport: Transport) => void;
+    /** Waits, laid out over the player, for lyssnaEnter. */
+    lyssnaPlace?: (places: Places) => void;
+    lyssnaEnter?: () => void;
+    lyssnaLeave?: (places: Places) => void;
     lyssnaControls?: (controls: Controls) => void;
     lyssnaPreferences?: (saved: unknown) => void;
     lyssnaImport?: (text: string, error?: string) => void;
@@ -297,6 +302,9 @@ function AndroidLyrics() {
       setClock((prev) => ({ ...next, at: Date.now(), revision: prev.revision + 1 }));
       setOpened((count) => count + 1);
     });
+    window.lyssnaPlace = holdEntrance;
+    window.lyssnaEnter = enter;
+    window.lyssnaLeave = (places) => leave(places, () => window.LyssnaAndroid?.player("left", 0));
     window.lyssnaControls = setControls;
     window.lyssnaPreferences = (next) => setSaved(clean(next));
     window.LyssnaAndroid?.ready();
@@ -304,6 +312,9 @@ function AndroidLyrics() {
       delete window.lyssnaSong;
       delete window.lyssnaTransport;
       delete window.lyssnaOpen;
+      delete window.lyssnaPlace;
+      delete window.lyssnaEnter;
+      delete window.lyssnaLeave;
       delete window.lyssnaControls;
       delete window.lyssnaPreferences;
     };
@@ -366,6 +377,9 @@ function AndroidLyrics() {
         onSave={() => {}}
         immersive
       >
+        <div className="player-wash" aria-hidden="true">
+          {settings.lyrics_background === "animated" && song.artwork && <img src={song.artwork} alt="" />}
+        </div>
         {!lyrics && placeholder}
         <Header settings={settings} saved={saved} uri={track?.uri} />
         <PlayerControls clock={clock} controls={controls} onPlayer={handlePlayer} />

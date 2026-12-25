@@ -3,6 +3,7 @@ package org.lyssna.android.lyrics;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
@@ -165,9 +166,12 @@ public final class InAppLyrics {
         activity.setContentView(new LyricsPane(activity, false, recentPlayback(), activity::finish));
     }
 
-    static View fullscreenPane(Context context, Runnable close, Runnable drawn) {
+    static LyricsPane fullscreenPane(Context context, String places, Runnable close, Runnable drawn, Runnable left) {
         var pane = new LyricsPane(context, false, recentPlayback(), close);
+        pane.setBackgroundColor(Color.TRANSPARENT);
+        pane.places = places;
         pane.drawn = drawn;
+        pane.left = left;
         return pane;
     }
 
@@ -559,7 +563,7 @@ public final class InAppLyrics {
         }
     }
 
-    private static final class LyricsPane extends LinearLayout {
+    static final class LyricsPane extends LinearLayout {
         private static final int CARD_INSET = 16;
         private static final int TOP_BLEED = 28;
         private final Handler main = new Handler(Looper.getMainLooper());
@@ -582,6 +586,8 @@ public final class InAppLyrics {
         private int savedTopMargin;
         private int savedBottomMargin;
         private Runnable drawn;
+        private Runnable left;
+        private String places;
         private PlayerExtras extras;
         private boolean covered;
 
@@ -623,6 +629,7 @@ public final class InAppLyrics {
                 return;
             }
             view.open();
+            if (places != null) view.place(places);
             if (drawn != null) view.whenDrawn(drawn);
         }
 
@@ -712,6 +719,19 @@ public final class InAppLyrics {
                 FullscreenPage.prepare(this, view.song());
             }
             main.postDelayed(poll, 125);
+        }
+
+        /** Whether the page can animate itself in and out. */
+        boolean ready() {
+            return view != null && view.ready();
+        }
+
+        void enter() {
+            view.enter();
+        }
+
+        void leave(String places) {
+            view.leave(places);
         }
 
         private void showSong() {
@@ -849,6 +869,10 @@ public final class InAppLyrics {
         }
 
         private void player(String action, long value) {
+            if (action.equals("left")) {
+                if (left != null) left.run();
+                return;
+            }
             if (action.equals("devices")) {
                 LyricsWindow.leaveThen(PlayerExtras::openDevices);
                 return;

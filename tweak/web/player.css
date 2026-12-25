@@ -15,6 +15,39 @@
   padding: var(--header-top) var(--gutter) max(env(safe-area-inset-bottom, 0px), 14px);
 }
 
+/* The cover's own colours, until the moving background has drawn itself over them. */
+.player-wash {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  overflow: hidden;
+  background: #121212;
+}
+
+.player-wash img {
+  position: absolute;
+  inset: 0;
+  width: 48px;
+  height: 48px;
+  margin: auto;
+  filter: blur(5px) saturate(2.5);
+  scale: 24;
+}
+
+.player-wash:has(img) ~ .ambience {
+  background: none;
+}
+
+.player-wash:has(img) ~ .ambience .ambient-layer {
+  animation: ambience-in 0.4s 0.6s backwards;
+}
+
+@keyframes ambience-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .android-lyrics.immersive .lyrics-page .lyrics-album {
   display: contents;
 }

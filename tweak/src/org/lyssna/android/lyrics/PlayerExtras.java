@@ -32,6 +32,7 @@ final class PlayerExtras {
     private static final int COVER = 0x7f0b0388;
     private static final int TITLE = 0x7f0b0f9f;
     private static final int OWNER = 0x7f0b0ca7;
+    static final int LYRICS_BUTTON = View.generateViewId();
     private static final int CAPTION_HEIGHT = 92;
     private static final int BUTTON = 50;
     private static final int ICON = 20;
@@ -170,7 +171,7 @@ final class PlayerExtras {
         others.setLayoutParams(margins);
 
         var button = new ImageButton(context);
-        button.setId(View.generateViewId());
+        button.setId(LYRICS_BUTTON);
         button.setContentDescription("Lyrics");
         button.setBackgroundColor(Color.TRANSPARENT);
         button.setScaleType(ImageView.ScaleType.CENTER);

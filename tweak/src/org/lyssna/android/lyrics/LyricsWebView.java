@@ -153,6 +153,20 @@ final class LyricsWebView extends WebView {
         if (ready) send("lyssnaOpen", transport);
     }
 
+    /** Lays the page out over the player, ready for enter(). */
+    void place(String places) {
+        if (ready) send("lyssnaPlace", places);
+    }
+
+    void enter() {
+        if (ready) send("lyssnaEnter", "");
+    }
+
+    /** Reports the player command "left" once the page has faded away. */
+    void leave(String places) {
+        if (ready) send("lyssnaLeave", places);
+    }
+
     void setSong(JSONObject song) {
         if (song == this.song || this.song != null && song.toString().equals(this.song.toString())) return;
         this.song = song;
