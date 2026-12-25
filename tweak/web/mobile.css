@@ -152,6 +152,16 @@ body {
   padding-inline: calc(var(--card-inset) + 4px);
 }
 
+/* The top fade ends above the section heading that rests over the current line. */
+.android-lyrics.npv .lyric-preview .lyrics-display.compact .lyric-scroll {
+  mask-image: linear-gradient(
+    transparent min(var(--scrolled, 0px), 14px),
+    #000 calc(min(var(--scrolled, 0px), 14px) + min(var(--scrolled, 0px), 20px)),
+    #000 80%,
+    rgb(0 0 0 / var(--lyric-end-alpha))
+  );
+}
+
 .android-lyrics.npv .compact > .lyric-pinned-footer {
   padding-block-end: 2px;
 }
