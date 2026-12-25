@@ -478,6 +478,7 @@ public final class InAppLyrics {
 
     private static final class LyricsPane extends LinearLayout {
         private static final int CARD_INSET = 16;
+        private static final int TOP_BLEED = 28;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private final LyricsWebView view;
@@ -505,8 +506,8 @@ public final class InAppLyrics {
             view = new LyricsWebView(context, compact ? "npv" : "fullscreen", this::player, close);
             var layout = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
             if (compact) {
-                // The card insets its content; reach its edges so a word's glow is not cut off. Matches --card-inset.
-                layout.setMargins(-dp(CARD_INSET), 0, -dp(CARD_INSET), 0);
+                // The card insets its content; reach past it so glow is not cut off. Match --card-inset and --lyric-top-bleed.
+                layout.setMargins(-dp(CARD_INSET), -dp(TOP_BLEED), -dp(CARD_INSET), 0);
                 setClipChildren(false);
                 setClipToPadding(false);
             }

@@ -139,6 +139,8 @@ body {
   border-radius: 0;
   background: transparent;
   backdrop-filter: none;
+  /* The view starts this far above the card's content, where the scroller reaches up for glow. */
+  padding-top: var(--lyric-top-bleed);
 }
 
 .android-lyrics.npv .lyric-preview > .lyrics-display {
