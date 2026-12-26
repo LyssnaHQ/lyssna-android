@@ -9,11 +9,13 @@ import org.jf.dexlib2.builder.MutableMethodImplementation;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction10x;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction11n;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction11x;
+import org.jf.dexlib2.builder.instruction.BuilderInstruction21c;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction21t;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction3rc;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction51l;
 import org.jf.dexlib2.builder.instruction.BuilderInstruction35c;
 import org.jf.dexlib2.dexbacked.DexBackedDexFile;
+import org.jf.dexlib2.dexbacked.instruction.DexBackedInstruction;
 import org.jf.dexlib2.iface.ClassDef;
 import org.jf.dexlib2.iface.Method;
 import org.jf.dexlib2.iface.instruction.FiveRegisterInstruction;
@@ -25,12 +27,17 @@ import org.jf.dexlib2.iface.reference.MethodReference;
 import org.jf.dexlib2.immutable.ImmutableClassDef;
 import org.jf.dexlib2.immutable.ImmutableMethod;
 import org.jf.dexlib2.immutable.reference.ImmutableMethodReference;
+import org.jf.dexlib2.immutable.reference.ImmutableTypeReference;
 import org.jf.dexlib2.writer.io.MemoryDataStore;
 import org.jf.dexlib2.writer.pool.DexPool;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -38,6 +45,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.zip.Adler32;
 
 /** Packages Lyssna into the supported Android host build. */
 final class PackageLyssna {
@@ -80,8 +88,14 @@ final class PackageLyssna {
     private static final String NOW_PLAYING_LYRICS = "Lp/s6g0;";
     private static final String SIDE_MENU = "Lp/q5c1;-><init>(Lp/ct90;Lp/p950;Lp/y6c1;Lp/zgo0;Lp/dpr;Ljava/util/List;)V";
     private static final String FOLLOW_LINK = "Lp/crs1;->k(Lp/ukq0;Ljava/lang/String;Lp/h9y;Landroid/os/Bundle;)V";
+    private static final String EMAIL_LAYOUT = "Lp/j6t1;->b(Lp/hwb;Lp/bn50;ILp/g0a0;Lp/bn50;Lp/s2i1;Lp/tzo0;ZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lp/ara0;Lp/jrv0;ZLp/s2i1;Lp/bn50;Lp/bn50;Lp/lvk;II)V";
+    private static final String LOGIN_FEATURES = "Lp/e5h0;";
+    private static final String EMAIL_SCREEN = "Lp/kub;";
+    private static final String NATIVE_EMAIL_LOGIN = "Lp/v6h0;";
+    private static final String WEB_LOGIN = "Lp/d7h0;";
     private static final Set<String> LYRICS_SERVICES = Set.of("Lp/lkg0;->s(Lp/ko61;)Lp/ymh0;", "Lp/lkg0;->u(Lp/ko61;)Lp/yzh0;");
     private static final String MENU = "Lorg/lyssna/android/lyrics/LyssnaMenu;";
+    private static final String LOGIN_GUIDE = "Lorg/lyssna/android/lyrics/LoginGuide;";
     private static final String ADDON = "Lorg/lyssna/android/lyrics/InAppLyrics;";
     private static final String SETTINGS_ACTIVITY = "org.lyssna.android.lyrics.LyssnaSettingsActivity";
     private static final String STARTUP = "org.lyssna.android.lyrics.LyssnaStartup";
@@ -122,6 +136,9 @@ final class PackageLyssna {
             var payload = Path.of(args[5]);
             if (!Files.isRegularFile(payload)) return;
 
+            if (useWebLogin(apk, "classes2.dex") != 1 || useWebLogin(apk, "classes12.dex") != 2 || useWebLogin(apk, "classes9.dex") != 2) {
+                throw new IOException("The host login differs from the supported Spotify build");
+            }
             var patched = new DexPool(Opcodes.forApi(30));
             int playback = patchDex(apk, "classes.dex", patched) + patchDex(apk, "classes3.dex", patched);
             int mapperAndCard = patchDex(apk, "classes4.dex", patched);
@@ -132,7 +149,7 @@ final class PackageLyssna {
             int fullscreenAndLoader = patchDex(apk, "classes9.dex", patched);
             int npvState = patchDex(apk, "classes10.dex", patched);
             int artistPhotoAndLinks = patchDex(apk, "classes11.dex", patched);
-            if (playback != 5 || mapperAndCard != 7 || cardList != 2 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 7 || npvState != 1 || artistCard != 1 || artistPhotoAndLinks != 3
+            if (playback != 5 || mapperAndCard != 8 || cardList != 2 || canvas != 1 || embeddedAndGate != 3 || fullscreenAndLoader != 7 || npvState != 1 || artistCard != 1 || artistPhotoAndLinks != 3
                 || apk.getInputSource("classes15.dex") != null
                 || apk.getInputSource("classes16.dex") != null) {
                 throw new IOException("The host DEX layout differs from the supported Spotify build");
@@ -196,6 +213,7 @@ final class PackageLyssna {
         }
         addSettingsActivity(application);
         addUpdates(manifest, application);
+        seeSpotify(manifest);
         manifest.refreshFull();
         apk.keepManifestChanges();
         addFile(apk, ICON, Files.readAllBytes(icon));
@@ -224,6 +242,14 @@ final class PackageLyssna {
         provider.getOrCreateAndroidAttribute("name", 0x01010003).setValueAsString(STARTUP);
         provider.getOrCreateAndroidAttribute("authorities", 0x01010018).setValueAsString(LYSSNA_PACKAGE + ".startup");
         provider.getOrCreateAndroidAttribute("exported", 0x01010010).setValueAsBoolean(false);
+    }
+
+    /** Android hides other apps unless they are named here. The login guide checks whether Spotify takes the login link. */
+    private static void seeSpotify(com.reandroid.arsc.chunk.xml.AndroidManifestBlock manifest) throws IOException {
+        var queries = manifest.getManifestElement().getElements("queries");
+        if (!queries.hasNext()) throw new IOException("The host manifest has no queries");
+        ((ResXmlElement) queries.next()).newElement("package")
+            .getOrCreateAndroidAttribute("name", 0x01010003).setValueAsString(HOST_PACKAGE);
     }
 
     private static void replaceSplashIcon(ApkModule apk, int iconResId) throws IOException {
@@ -332,6 +358,71 @@ final class PackageLyssna {
         }
     }
 
+    /** Spotify refuses passwords typed into a renamed app, so the email screen opens Spotify's own login page. */
+    private static int useWebLogin(ApkModule apk, String entry) throws IOException {
+        byte[] bytes;
+        try (var stream = apk.getInputSource(entry).openStream()) {
+            bytes = stream.readAllBytes();
+        }
+        var dex = new DexBackedDexFile(null, bytes);
+        String constructor = "-><init>(Ljava/lang/String;)V";
+        int edits = 0;
+        for (var klass : dex.getClasses()) {
+            boolean features = klass.getInterfaces().contains(LOGIN_FEATURES);
+            if (!features && !klass.getType().equals(EMAIL_SCREEN)) continue;
+            for (var method : klass.getMethods()) {
+                if (method.getImplementation() == null) continue;
+                for (var instruction : method.getImplementation().getInstructions()) {
+                    int offset = ((DexBackedInstruction) instruction).instructionStart;
+                    if (features) {
+                        if (!method.getName().equals("b") || !method.getParameters().isEmpty() || !method.getReturnType().equals("Z")) break;
+                        // const/4 v0, 1; return v0
+                        System.arraycopy(new byte[]{0x12, 0x10, 0x0f, 0}, 0, bytes, offset, 4);
+                        edits++;
+                        break;
+                    }
+                    if (!(instruction instanceof ReferenceInstruction ref)) continue;
+                    String target = ref.getReference().toString();
+                    int replacement;
+                    if (instruction.getOpcode() == Opcode.NEW_INSTANCE && target.equals(NATIVE_EMAIL_LOGIN)) {
+                        replacement = indexOf(dex.getTypeSection(), WEB_LOGIN);
+                    } else if (target.equals(NATIVE_EMAIL_LOGIN + constructor)) {
+                        replacement = indexOf(dex.getMethodSection(), WEB_LOGIN + constructor);
+                    } else {
+                        continue;
+                    }
+                    bytes[offset + 2] = (byte) replacement;
+                    bytes[offset + 3] = (byte) (replacement >> 8);
+                    edits++;
+                }
+            }
+        }
+        sealDex(bytes);
+        addFile(apk, entry, bytes);
+        return edits;
+    }
+
+    private static int indexOf(List<?> section, String name) throws IOException {
+        for (int index = 0; index < Math.min(section.size(), 0x10000); index++) {
+            if (section.get(index).toString().equals(name)) return index;
+        }
+        throw new IOException("The host has no " + name);
+    }
+
+    /** Recomputes the signature and checksum a DEX starts with. */
+    private static void sealDex(byte[] bytes) {
+        try {
+            var signature = MessageDigest.getInstance("SHA-1");
+            signature.update(bytes, 32, bytes.length - 32);
+            System.arraycopy(signature.digest(), 0, bytes, 12, 20);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+        var checksum = new Adler32();
+        checksum.update(bytes, 12, bytes.length - 12);
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putInt(8, (int) checksum.getValue());
+    }
+
     private static int patchDex(ApkModule apk, String entry, DexPool patched) throws IOException {
         var source = apk.getInputSource(entry);
         DexBackedDexFile dex;
@@ -384,6 +475,17 @@ final class PackageLyssna {
                     edit.addInstruction(1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, providers));
                     hooks++;
                     index = 2;
+                }
+                if (method.toString().equals(EMAIL_LAYOUT)) {
+                    edit = new MutableMethodImplementation(implementation);
+                    // The ways to log in are the fourth of twenty parameters.
+                    int logins = implementation.getRegisterCount() - 17;
+                    edit.addInstruction(0, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE, logins, 1,
+                        new ImmutableMethodReference(LOGIN_GUIDE, "otherLogins", List.of("Ljava/lang/Object;"), "Ljava/lang/Object;")));
+                    edit.addInstruction(1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, logins));
+                    edit.addInstruction(2, new BuilderInstruction21c(Opcode.CHECK_CAST, logins, new ImmutableTypeReference("Lp/g0a0;")));
+                    hooks++;
+                    index = 3;
                 }
                 if (LYRICS_SERVICES.contains(method.toString())) {
                     edit = new MutableMethodImplementation(implementation);

@@ -16,6 +16,7 @@ public final class LyssnaStartup extends ContentProvider {
             @Override public void onActivityResumed(Activity activity) {
                 LyssnaUpdates.resumed(activity);
                 LyssnaAccount.resumed(activity);
+                LoginGuide.resumed(activity);
             }
 
             @Override public void onActivityPaused(Activity activity) {
@@ -26,6 +27,7 @@ public final class LyssnaStartup extends ContentProvider {
             @Override public void onActivityDestroyed(Activity activity) {
                 UpdateBanner.forget(activity);
                 UpdateSheet.forget(activity);
+                LoginGuide.forget(activity);
                 CanvasExpansion.forget(activity);
                 LyricsWindow.forget(activity);
                 LyssnaPreferences.forget(activity);
