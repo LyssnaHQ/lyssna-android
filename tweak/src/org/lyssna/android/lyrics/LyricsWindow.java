@@ -57,7 +57,9 @@ final class LyricsWindow extends Dialog {
     }
 
     static void setPlaying(boolean playing) {
-        if (showing != null) ScreenSpeed.set(showing.getWindow(), playing);
+        if (showing == null) return;
+        ScreenSpeed.set(showing.getWindow(), playing);
+        if (playing) ScreenSpeed.freeFromVideo(showing.owner);
     }
 
     static void forget(Activity closed) {
@@ -110,6 +112,7 @@ final class LyricsWindow extends Dialog {
         window.setWindowAnimations(0);
         drawBehindBars(window);
         ScreenSpeed.set(window, true);
+        ScreenSpeed.freeFromVideo(owner);
         player = new PlayerStage(owner);
         pane = InAppLyrics.fullscreenPane(owner, player.places(), this::leave, this::enter, this::hideHome, this::finish);
         // Nearly clear rather than hidden, so the page draws before it fades in.
