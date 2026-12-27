@@ -8,6 +8,7 @@ import android.icu.text.Transliterator;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.ViewParent;
 import android.webkit.JavascriptInterface;
@@ -44,7 +45,13 @@ final class LyricsWebView extends WebView {
     private boolean ready;
     private boolean dead;
     private JSONObject song;
-    private String transport = "{}";
+    private boolean hasTransport;
+    private long lastPosition;
+    private boolean lastPlaying;
+    private long lastDuration;
+    private long lastSampledAt;
+    private String pendingPlaces;
+    private int pendingWidth;
     private String controls = "{}";
 
     LyricsWebView(Context context, String mode, BiConsumer<String, Long> player, Runnable close) {
@@ -180,12 +187,22 @@ final class LyricsWebView extends WebView {
 
     /** Starts a page that was waiting out of sight at the current line, as a new page would. */
     void open() {
-        if (ready) send("lyssnaOpen", transport);
+        if (ready && hasTransport) send("lyssnaOpen", transportJson());
     }
 
     /** Lays the page out over the player and reports the player command "placed", ready for enter(). */
     void place(String places, int width) {
-        if (ready) send("lyssnaPlace", places + "," + width / getResources().getDisplayMetrics().density);
+        if (ready) {
+            pendingPlaces = null;
+            send("lyssnaPlace", places + "," + width / getResources().getDisplayMetrics().density);
+        } else {
+            pendingPlaces = places;
+            pendingWidth = width;
+        }
+    }
+
+    void clearPendingPlace() {
+        pendingPlaces = null;
     }
 
     void enter() {
@@ -204,10 +221,34 @@ final class LyricsWebView extends WebView {
     }
 
     void setPlayback(long position, boolean playing, long duration) {
-        String next = "{\"position\":" + position + ",\"playing\":" + playing + ",\"duration\":" + duration + "}";
-        if (next.equals(transport)) return;
-        transport = next;
-        if (ready) send("lyssnaTransport", transport);
+        setPlayback(position, playing, duration, SystemClock.elapsedRealtime());
+    }
+
+    void setPlayback(long position, boolean playing, long duration, long sampledAt) {
+        if (hasTransport && !playing && !lastPlaying && position == lastPosition && duration == lastDuration) return;
+        recordPlayback(position, playing, duration, sampledAt);
+        if (ready) send("lyssnaTransport", transportJson());
+    }
+
+    /** Stores the latest native sample without queueing a separate JS call (used right before open()). */
+    void recordPlayback(long position, boolean playing, long duration, long sampledAt) {
+        hasTransport = true;
+        lastPosition = position;
+        lastPlaying = playing;
+        lastDuration = duration;
+        lastSampledAt = sampledAt;
+    }
+
+    private String transportJson() {
+        long nowElapsed = SystemClock.elapsedRealtime();
+        long nowWall = System.currentTimeMillis();
+        long extrapolated = lastPosition;
+        if (lastPlaying && lastSampledAt > 0) {
+            extrapolated += Math.max(0, nowElapsed - lastSampledAt);
+            if (lastDuration > 0 && extrapolated > lastDuration) extrapolated = lastDuration;
+        }
+        return "{\"position\":" + extrapolated + ",\"playing\":" + lastPlaying
+            + ",\"duration\":" + lastDuration + ",\"at\":" + nowWall + "}";
     }
 
     void setControls(String next) {
@@ -255,8 +296,14 @@ final class LyricsWebView extends WebView {
                 ready = true;
                 if (!isAttachedToWindow()) onPause();
                 if (song != null) send("lyssnaSong", song.toString());
-                if (!"{}".equals(transport)) send("lyssnaTransport", transport);
+                if (hasTransport) send("lyssnaTransport", transportJson());
                 if (!"{}".equals(controls)) send("lyssnaControls", controls);
+                if (pendingPlaces != null && isAttachedToWindow()) {
+                    String places = pendingPlaces;
+                    int width = pendingWidth;
+                    pendingPlaces = null;
+                    send("lyssnaPlace", places + "," + width / getResources().getDisplayMetrics().density);
+                }
             });
         }
 

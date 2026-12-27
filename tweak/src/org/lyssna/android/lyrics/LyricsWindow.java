@@ -64,7 +64,8 @@ final class LyricsWindow extends Dialog {
 
     /** Whether lyrics fill the screen, so nothing under them is worth drawing. */
     static boolean coversPlayer() {
-        return showing != null && showing.settled && !showing.leaving;
+        return showing != null && !showing.leaving
+            && (showing.settled || (showing.entered && showing.pane != null && showing.pane.placed()));
     }
 
     static Activity activityOf(Context context) {

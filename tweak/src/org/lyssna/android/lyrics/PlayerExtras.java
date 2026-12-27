@@ -160,8 +160,8 @@ final class PlayerExtras {
         lines.setSong(song);
     }
 
-    void setPlayback(long position, boolean playing, long duration) {
-        lines.setPlayback(position, playing, duration);
+    void setPlayback(long position, boolean playing, long duration, long sampledAt) {
+        lines.setPlayback(position, playing, duration, sampledAt);
     }
 
     void setDrawn(boolean drawn) {

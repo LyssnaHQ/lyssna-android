@@ -263,6 +263,7 @@
   grid-area: 3 / 1;
   min-width: 0;
   margin-top: 10px;
+  contain: layout style;
 }
 
 .player-seek {
@@ -272,6 +273,11 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+.player-seek time {
+  contain: size layout style;
+  height: 12px;
 }
 
 .player-seek time:last-child {
@@ -285,24 +291,36 @@
   margin-bottom: -4px;
 }
 
-.player-track::before,
-.player-track > span {
-  content: "";
+.player-rail,
+.player-thumb {
   position: absolute;
   top: 12px;
   left: 0;
   width: 100%;
   height: 4px;
+  pointer-events: none;
+}
+
+.player-rail {
+  overflow: hidden;
   border-radius: 2px;
   background: #ffffff40;
 }
 
-.player-track > span {
-  width: calc(var(--played) * 100%);
+.player-rail > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
   background: #fff;
+  transform: translateX(calc((var(--played, 0) - 1) * 100%));
 }
 
-.player-track > span::after {
+.player-thumb {
+  transform: translateX(calc((var(--played, 0) - 1) * 100%));
+}
+
+.player-thumb::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -315,7 +333,7 @@
   transition: scale 0.15s;
 }
 
-.player-seek[data-dragging] .player-track > span::after {
+.player-seek[data-dragging] .player-thumb::after {
   scale: 1.35;
 }
 

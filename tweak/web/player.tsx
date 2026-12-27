@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Ellipsis, Metronome, Minus, MicVocal, Plus, Shuffle, Smartphone } from "lucide-react";
 import { formatTime } from "@desktop/state";
 import type { PlayerRequest } from "@desktop/types";
@@ -10,9 +10,9 @@ type Clock = { position: number; duration: number; playing: boolean; at: number;
 const DELAY_STEP = 50;
 const DELAY_LIMIT = 10_000;
 
-export function Header({ settings, saved, uri }: { settings: Settings; saved: Partial<Settings>; uri?: string }) {
+export function Header({ settings, saved, uri, openCount = 0 }: { settings: Settings; saved: Partial<Settings>; uri?: string; openCount?: number }) {
   const [timing, setTiming] = useState(false);
-  useEffect(() => setTiming(false), [uri]);
+  useEffect(() => setTiming(false), [uri, openCount]);
   // Saved offsets move the lyric clock forward, so a delay is the opposite.
   const delay = -(uri ? settings.lyric_song_offsets?.[uri] ?? 0 : 0) || 0;
   const setDelay = (next: number) => {
@@ -60,25 +60,43 @@ export function Header({ settings, saved, uri }: { settings: Settings; saved: Pa
   );
 }
 
-function useSongTime(clock: Clock) {
-  const read = () => Math.min(clock.duration || Infinity, clock.position + (clock.playing ? Math.max(0, Date.now() - clock.at) : 0));
-  const [time, setTime] = useState(read);
-  useEffect(() => {
-    setTime(read());
-    if (!clock.playing) return;
-    const timer = setInterval(() => {
-      if (!document.hidden) setTime(read());
-    }, 200);
-    return () => clearInterval(timer);
-  }, [clock]);
-  return time;
+function readSongTime(clock: Clock) {
+  return Math.min(clock.duration || Infinity, clock.position + (clock.playing ? Math.max(0, Date.now() - clock.at) : 0));
 }
 
 function Seek({ clock, onPlayer }: { clock: Clock; onPlayer: (request: PlayerRequest) => void }) {
-  const time = useSongTime(clock);
-  const [dragged, setDragged] = useState<number>();
   const length = Math.max(1, clock.duration);
-  const shown = Math.min(length, dragged ?? time);
+  const readClamped = () => Math.min(length, readSongTime(clock));
+  const [shownTime, setShownTime] = useState(readClamped);
+  const [dragged, setDragged] = useState<number>();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const draggingRef = useRef(false);
+  draggingRef.current = dragged !== undefined;
+
+  useEffect(() => {
+    const sync = () => {
+      const clamped = readClamped();
+      if (!draggingRef.current) {
+        trackRef.current?.style.setProperty("--played", String(clamped / length));
+      }
+      setShownTime((prev) => (
+        Math.floor(prev / 1000) === Math.floor(clamped / 1000)
+          && Math.floor((length - prev) / 1000) === Math.floor((length - clamped) / 1000)
+          ? prev
+          : clamped
+      ));
+    };
+    sync();
+    if (!clock.playing) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) sync();
+    }, 200);
+    return () => clearInterval(timer);
+  }, [clock, length]);
+
+  const shown = Math.min(length, dragged ?? shownTime);
+  const initialPlayed = Math.min(length, dragged ?? readClamped()) / length;
   const commit = () => {
     if (dragged === undefined) return;
     onPlayer({ command: "seek", positionMs: dragged });
@@ -86,11 +104,22 @@ function Seek({ clock, onPlayer }: { clock: Clock; onPlayer: (request: PlayerReq
   };
   return (
     <div className="player-seek" data-dragging={dragged !== undefined || undefined}>
-      <div className="player-track" style={{ "--played": shown / length } as React.CSSProperties}>
-        <span />
+      <div ref={trackRef} className="player-track" style={{ "--played": initialPlayed } as React.CSSProperties}>
+        <div className="player-rail"><span /></div>
+        <div className="player-thumb" />
         <input
-          type="range" aria-label="Seek position" min={0} max={length} value={shown}
-          onChange={(event) => setDragged(Number(event.target.value))}
+          ref={inputRef}
+          type="range" aria-label="Seek position" min={0} max={length} defaultValue={shown}
+          onFocus={() => {
+            if (inputRef.current && !draggingRef.current) {
+              inputRef.current.value = String(readClamped());
+            }
+          }}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            trackRef.current?.style.setProperty("--played", String(Math.min(length, next) / length));
+            setDragged(next);
+          }}
           onPointerUp={commit} onPointerCancel={() => setDragged(undefined)} onKeyUp={commit}
         />
       </div>

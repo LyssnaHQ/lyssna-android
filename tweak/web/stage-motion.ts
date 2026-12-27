@@ -46,14 +46,19 @@ let entrance: Animation[] = [];
 
 /** Holds the page at the first moment of its entrance, until it is on screen. */
 export function holdEntrance(places: Places, width: number, held: () => void) {
+  const capture = () => {
+    entrance = move(places, false);
+    for (const animation of entrance) animation.pause();
+    held();
+  };
+  if (Math.abs(innerWidth - width) <= 2) {
+    requestAnimationFrame(capture);
+    return;
+  }
   // A page that was waiting out of sight learns the screen's size a moment after it is shown.
   const wait = () => {
     if (Math.abs(innerWidth - width) > 2) return void requestAnimationFrame(wait);
-    requestAnimationFrame(() => {
-      entrance = move(places, false);
-      for (const animation of entrance) animation.pause();
-      held();
-    });
+    requestAnimationFrame(capture);
   };
   requestAnimationFrame(wait);
 }

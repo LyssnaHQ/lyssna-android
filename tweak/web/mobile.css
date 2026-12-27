@@ -107,6 +107,28 @@ body {
   height: 10%;
 }
 
+/* Register custom properties as non-inherited so per-line blur and scroll updates do not restyle every syllable descendant. */
+@property --blur {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scrolled {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --glow {
+  syntax: "*";
+  inherits: false;
+}
+
+.android-lyrics .overlay-scrollbar {
+  display: none;
+}
+
 /* Lines outside the screen skip their blur, which costs a layer each, and their paint. Browsing already shows every line sharp. */
 .android-lyrics .lyric-line[data-far],
 .android-lyrics .lyrics-display[data-following="false"] > .lyric-scroll > .lyric-line {

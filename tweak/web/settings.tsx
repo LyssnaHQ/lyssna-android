@@ -21,6 +21,7 @@ import {
 } from "./preferences";
 import { Action, Centred, Choice, Link, Picks, Range, RowIcon, RowText, Section, Switch } from "./settings-controls";
 import { useUpdate, type UpdateState } from "./update";
+import "@desktop/settings.css";
 import "./settings.css";
 
 type Saved = Partial<Settings>;

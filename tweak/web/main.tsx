@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { useBackgroundBrightness } from "@desktop/ambience";
@@ -12,10 +12,10 @@ import type { Lyrics, PlayerRequest } from "@desktop/types";
 import { changes, clean, fontStack, forPhone, withDefaults, type Settings } from "./preferences";
 import { DETAIL_FONT, withEastAsian } from "./fonts";
 import { Header, Transport as PlayerControls, type Controls } from "./player";
-import { follow, lyricsFor, stopped, trackFor, useFarLines, useFittedSize, type Song, type Transport } from "./song";
-import { SettingsScreen, type Playing } from "./settings";
+import { follow, lyricsFor, resetFollower, sampleAt, stopped, trackFor, useFarLines, useFittedSize, type Song, type Transport } from "./song";
+import type { Playing } from "./settings";
 import type { AccountState } from "./account";
-import { UpdateSheet, type UpdateState } from "./update";
+import type { UpdateState } from "./update";
 import { enter, holdEntrance, leave, type Places } from "./stage-motion";
 import "@fontsource-variable/inter/opsz.css";
 import "@fontsource/metropolis/latin-400.css";
@@ -26,9 +26,15 @@ import "@fontsource/metropolis/latin-800.css";
 import "@desktop/vazirmatn.css";
 import "@desktop/styles.css";
 import "@desktop/fullscreen-lyrics.css";
-import "@desktop/settings.css";
 import "./mobile.css";
 import "./player.css";
+
+const SettingsScreen = lazy(() => import("./settings").then((m) => ({ default: m.SettingsScreen })));
+const UpdateSheet = lazy(() => import("./update").then((m) => ({ default: m.UpdateSheet })));
+
+// Kept out of the static stylesheet so .active changes never trigger a Blink sibling invalidation across all lines in default mode.
+const MINIMAL_OVERLAP_CSS =
+  ".immersive .lyrics-display.minimal.keep-overlaps:not(.static-lyrics) .lyric-line.active ~ .lyric-line.past{scale:1;opacity:0.45;}";
 
 type AndroidHost = {
   ready(): void;
@@ -124,17 +130,28 @@ function AndroidLyrics() {
       : Math.max(26, Math.min(34, (width - 2 * CARD_INSET) * 0.085)) * npvSize
   ), [settings.lyric_size, settings.lyrics_hide_artwork, npvSize]);
   const fitPx = useFittedSize(containerRef, lyrics, font, basePx, caption || (!fullscreen && npvSize !== 1));
-  useFarLines(containerRef, caption ? "20px 0px" : "50% 0px", [lyrics, settings, opened]);
+  useFarLines(containerRef, caption ? "20px 0px" : "50% 0px", [lyrics, settings]);
   useEffect(() => {
     window.lyssnaSong = (song) => {
+      resetFollower();
       setSong(song);
       setLyrics(lyricsFor(song));
     };
     window.lyssnaTransport = (next) => setClock((prev) => follow(prev, next));
-    window.lyssnaOpen = (next) => flushSync(() => {
-      setClock((prev) => ({ ...next, at: Date.now(), revision: prev.revision + 1 }));
-      setOpened((count) => count + 1);
-    });
+    window.lyssnaOpen = (next) => {
+      resetFollower();
+      window.dispatchEvent(new Event("lyssna-snap"));
+      flushSync(() => {
+        setClock((prev) => ({
+          position: next.position,
+          playing: next.playing,
+          duration: next.duration,
+          at: sampleAt(next),
+          revision: prev.revision + 1,
+        }));
+        setOpened((count) => count + 1);
+      });
+    };
     window.lyssnaPlace = (places, width) => holdEntrance(places, width, () => window.LyssnaAndroid?.player("placed", 0));
     window.lyssnaEnter = enter;
     window.lyssnaLeave = (places) => leave(places, () => window.LyssnaAndroid?.player("left", 0));
@@ -154,6 +171,7 @@ function AndroidLyrics() {
   }, []);
   const handlePlayer = (request: PlayerRequest) => {
     if (request.command === "seek" && "positionMs" in request && typeof request.positionMs === "number") {
+      resetFollower();
       const target = request.positionMs;
       setClock((prev) => ({ ...prev, position: target, at: Date.now(), revision: prev.revision + 1 }));
     }
@@ -202,7 +220,6 @@ function AndroidLyrics() {
   if (fullscreen) {
     content = (
       <LyricsPage
-        key={opened}
         state={state}
         onPlayer={handlePlayer}
         onAlbum={() => {}}
@@ -216,7 +233,7 @@ function AndroidLyrics() {
           {settings.lyrics_background === "animated" && song.artwork && <img src={song.artwork} alt="" />}
         </div>
         {(!lyrics || lyrics.instrumental) && placeholder}
-        <Header settings={settings} saved={saved} uri={track?.uri} />
+        <Header settings={settings} saved={saved} uri={track?.uri} openCount={opened} />
         <PlayerControls clock={clock} controls={controls} onPlayer={handlePlayer} />
       </LyricsPage>
     );
@@ -238,7 +255,13 @@ function AndroidLyrics() {
     "--lyric-font": font,
     ...(!fullscreen && fitPx ? { "--android-npv-lyric-size": `${fitPx}px` } : {}),
   } as CSSProperties;
-  return <main ref={containerRef} style={style} className={fullscreen ? "android-lyrics immersive" : caption ? "android-lyrics caption" : "android-lyrics npv"}>{content}</main>;
+  const minimalOverlap = fullscreen && !!settings.lyrics_minimal && settings.lyrics_keep_overlaps !== false;
+  return (
+    <main ref={containerRef} style={style} className={fullscreen ? "android-lyrics immersive" : caption ? "android-lyrics caption" : "android-lyrics npv"}>
+      {minimalOverlap && <style>{MINIMAL_OVERLAP_CSS}</style>}
+      {content}
+    </main>
+  );
 }
 
 function AndroidSettings() {
@@ -260,7 +283,10 @@ function AndroidSettings() {
   }, [show]);
   // A layout effect, as the screen's own effects expect the page to be ready.
   useLayoutEffect(() => {
-    window.lyssnaSong = (next) => setHeard({ song: next, lyrics: lyricsFor(next) });
+    window.lyssnaSong = (next) => {
+      resetFollower();
+      setHeard({ song: next, lyrics: lyricsFor(next) });
+    };
     window.lyssnaTransport = (next) => setClock((prev) => follow(prev, next));
     window.lyssnaPreferences = (next) => show(clean(next));
     window.LyssnaAndroid?.ready();
@@ -273,11 +299,17 @@ function AndroidSettings() {
   const playing = heard?.song.id ? { ...heard.song, uri: "spotify:track:" + heard.song.id } : song;
   const live = heard?.lyrics?.synced && heard.lyrics.lines.length && clock.playing
     ? { song: heard.song, lyrics: heard.lyrics, clock } : undefined;
-  return <SettingsScreen saved={saved} onSave={save} onReset={reset} playing={playing} live={live} />;
+  return (
+    <Suspense fallback={null}>
+      <SettingsScreen saved={saved} onSave={save} onReset={reset} playing={playing} live={live} />
+    </Suspense>
+  );
 }
 
 if (mode === "settings") document.documentElement.dataset.screen = "settings";
 if (mode === "update") window.LyssnaAndroid?.ready();
 createRoot(document.getElementById("root")!).render(
-  mode === "settings" ? <AndroidSettings /> : mode === "update" ? <UpdateSheet /> : <AndroidLyrics />,
+  mode === "settings" ? <AndroidSettings />
+    : mode === "update" ? <Suspense fallback={null}><UpdateSheet /></Suspense>
+    : <AndroidLyrics />,
 );
