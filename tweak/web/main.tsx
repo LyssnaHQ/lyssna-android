@@ -151,9 +151,10 @@ function AndroidLyrics() {
         }));
         setOpened((count) => count + 1);
       });
+      window.dispatchEvent(new Event("lyssna-sync-far"));
     };
     window.lyssnaPlace = (places, width) => holdEntrance(places, width, () => window.LyssnaAndroid?.player("placed", 0));
-    window.lyssnaEnter = enter;
+    window.lyssnaEnter = () => enter(() => window.LyssnaAndroid?.player("entered", 0));
     window.lyssnaLeave = (places) => leave(places, () => window.LyssnaAndroid?.player("left", 0));
     window.lyssnaControls = setControls;
     window.lyssnaPreferences = (next) => setSaved(clean(next));

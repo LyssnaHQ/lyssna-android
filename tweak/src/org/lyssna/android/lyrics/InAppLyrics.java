@@ -169,11 +169,12 @@ public final class InAppLyrics {
         activity.setContentView(new LyricsPane(activity, false, recentPlayback(), activity::finish));
     }
 
-    static LyricsPane fullscreenPane(Context context, String places, Runnable close, Runnable drawn, Runnable left) {
+    static LyricsPane fullscreenPane(Context context, String places, Runnable close, Runnable drawn, Runnable afterEnter, Runnable left) {
         var pane = new LyricsPane(context, false, recentPlayback(), close);
         pane.setBackgroundColor(Color.TRANSPARENT);
         pane.places = places;
         pane.drawn = drawn;
+        pane.afterEnter = afterEnter;
         pane.left = left;
         return pane;
     }
@@ -763,6 +764,7 @@ public final class InAppLyrics {
         private int savedTopMargin;
         private int savedBottomMargin;
         private Runnable drawn;
+        private Runnable afterEnter;
         private Runnable left;
         private String places;
         private PlayerExtras extras;
@@ -816,8 +818,8 @@ public final class InAppLyrics {
                 opening = true;
                 poll();
                 opening = false;
-                view.open();
-                if (places != null) view.place(places, LyricsWindow.player().getWindow().getDecorView().getWidth());
+                if (places != null) view.openAndPlace(places, LyricsWindow.player().getWindow().getDecorView().getWidth());
+                else view.open();
                 return;
             }
             asleep = cardHidden || !cardWanted;
@@ -937,7 +939,8 @@ public final class InAppLyrics {
             if (compact && song != null && getWindowVisibility() == VISIBLE) {
                 FullscreenPage.prepare(this, song);
             }
-            main.postDelayed(poll, 125);
+            // Avoid firing a native transport poll mid-entrance fade; lyssnaOpen already delivered the latest clock sample.
+            main.postDelayed(poll, opening ? 320 : 125);
         }
 
         /** Whether the page can animate itself in and out. */
@@ -1087,6 +1090,10 @@ public final class InAppLyrics {
                 if (view == null) return;
                 placed = true;
                 view.whenDrawn(drawn);
+                return;
+            }
+            if (action.equals("entered")) {
+                if (afterEnter != null) postOnAnimation(afterEnter);
                 return;
             }
             if (action.equals("left")) {

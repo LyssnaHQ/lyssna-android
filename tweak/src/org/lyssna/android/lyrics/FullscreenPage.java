@@ -52,7 +52,7 @@ final class FullscreenPage {
         ((MutableContextWrapper) view.getContext()).setBaseContext(view.getContext().getApplicationContext());
         view.connect((command, value) -> { }, () -> { });
         view.clearPendingPlace();
-        view.onPause();
+        view.sleepDetached();
         waiting = view;
     }
 

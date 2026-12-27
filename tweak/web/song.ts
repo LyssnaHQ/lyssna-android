@@ -200,19 +200,33 @@ export function useFittedSize(
 /** Marks the lines too far from view to be worth drawing. */
 export function useFarLines(container: RefObject<HTMLElement | null>, rootMargin: string, redraws: DependencyList) {
   useEffect(() => {
-    const scroll = container.current?.querySelector(".lyric-scroll");
+    const scroll = container.current?.querySelector<HTMLElement>(".lyric-scroll");
     if (!scroll) return;
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) entry.target.toggleAttribute("data-far", !entry.isIntersecting);
     }, { root: scroll, rootMargin });
+    const rowsSelector = ".lyric-line, .lyric-section, .lyric-end-credits";
     const watch = () => {
       observer.disconnect();
-      scroll.querySelectorAll(".lyric-line, .lyric-section, .lyric-end-credits").forEach((line) => observer.observe(line));
+      scroll.querySelectorAll(rowsSelector).forEach((line) => observer.observe(line));
+    };
+    const syncNow = () => {
+      const top = scroll.scrollTop;
+      const height = scroll.clientHeight;
+      if (!height) return;
+      const pad = rootMargin.startsWith("50%") ? height * 0.5 : 20;
+      const min = top - pad;
+      const max = top + height + pad;
+      const items = [...scroll.querySelectorAll<HTMLElement>(rowsSelector)];
+      const farFlags = items.map((row) => row.offsetTop + row.offsetHeight < min || row.offsetTop > max);
+      for (let i = 0; i < items.length; i++) items[i].toggleAttribute("data-far", farFlags[i]);
     };
     watch();
     const rows = new MutationObserver(watch);
     rows.observe(scroll, { childList: true });
+    window.addEventListener("lyssna-sync-far", syncNow);
     return () => {
+      window.removeEventListener("lyssna-sync-far", syncNow);
       rows.disconnect();
       observer.disconnect();
     };

@@ -7,9 +7,25 @@ const EASING = "cubic-bezier(0.42, 0, 0.58, 1)";
 const CONTROLS = { devices: 0.9, shuffle: 1.14, previous: 1.25, play: 64 / 56, next: 1.25, repeat: 1.13, lyrics: 0.95 } as const;
 
 function fading(page: Element): Element[] {
-  return [...page.children].flatMap((child) =>
-    child.classList.contains("player-controls") ? []
-      : getComputedStyle(child).display === "contents" ? [...child.children] : [child]);
+  const out: Element[] = [];
+  const collect = (el: Element) => {
+    const display = getComputedStyle(el).display;
+    if (display === "none") return;
+    if (display === "contents") {
+      for (const child of el.children) collect(child);
+      return;
+    }
+    // Fade the masked scroller and footer directly so opacity merges with the mask pass instead of adding a second full-screen surface around .lyrics-body.
+    if (el.classList.contains("lyrics-display") || el.querySelector(":scope > .lyrics-display")) {
+      for (const child of el.children) collect(child);
+      return;
+    }
+    out.push(el);
+  };
+  for (const child of page.children) {
+    if (!child.classList.contains("player-controls")) collect(child);
+  }
+  return out;
 }
 
 /** Fades the page over the player while the playback controls glide from the player's places, or back to them. */
@@ -19,26 +35,42 @@ function move(places: Places, leaving: boolean): Animation[] {
   const timing: KeyframeAnimationOptions = {
     duration: DURATION, easing: EASING, fill: "both", direction: leaving ? "normal" : "reverse",
   };
-  const animations = fading(page).map((element) => element.animate([{}, { opacity: 0 }], timing));
-  const glide = (element: Element | null | undefined, place: [number, number] | undefined, scale = 1) => {
-    if (!element) return;
-    if (!place) return void animations.push(element.animate([{}, { opacity: 0 }], timing));
-    const box = element.getBoundingClientRect();
+  // Batch all style/layout reads before starting any animations to avoid interleaved style/layout flushes.
+  const fadeTargets = fading(page);
+  const buttons = page.querySelectorAll(".player-buttons > button");
+  const trackEl = page.querySelector(".player-track");
+  const track = trackEl!.getBoundingClientRect();
+  const times = [...page.querySelectorAll(".player-seek time")];
+
+  const glideSpecs: { el: Element; place: [number, number] | undefined; scale: number; box: DOMRect }[] = [];
+  (Object.keys(CONTROLS) as (keyof typeof CONTROLS)[]).forEach((name, index) => {
+    const el = buttons[index];
+    if (el) glideSpecs.push({ el, place: places[name], scale: CONTROLS[name], box: el.getBoundingClientRect() });
+  });
+  if (trackEl) glideSpecs.push({ el: trackEl, place: places.seek, scale: 1, box: track });
+  for (const time of times) {
+    const box = time.getBoundingClientRect();
+    glideSpecs.push({
+      el: time,
+      place: places.seek && [
+        box.left + box.width / 2 + places.seek[0] - track.left - track.width / 2,
+        box.top + box.height / 2 + places.seek[1] - track.top - track.height / 2,
+      ],
+      scale: 1,
+      box,
+    });
+  }
+
+  const animations = fadeTargets.map((element) => element.animate([{}, { opacity: 0 }], timing));
+  for (const { el, place, scale, box } of glideSpecs) {
+    if (!place) {
+      animations.push(el.animate([{}, { opacity: 0 }], timing));
+      continue;
+    }
     const x = place[0] - box.left - box.width / 2;
     const y = place[1] - box.top - box.height / 2;
-    animations.push(element.animate([{ transform: "none" }, { transform: `translate(${x}px, ${y}px) scale(${scale})` }], timing));
-  };
-  const buttons = page.querySelectorAll(".player-buttons > button");
-  (Object.keys(CONTROLS) as (keyof typeof CONTROLS)[]).forEach((name, index) => glide(buttons[index], places[name], CONTROLS[name]));
-  const track = page.querySelector(".player-track")!.getBoundingClientRect();
-  glide(page.querySelector(".player-track"), places.seek);
-  page.querySelectorAll(".player-seek time").forEach((time) => {
-    const box = time.getBoundingClientRect();
-    glide(time, places.seek && [
-      box.left + box.width / 2 + places.seek[0] - track.left - track.width / 2,
-      box.top + box.height / 2 + places.seek[1] - track.top - track.height / 2,
-    ]);
-  });
+    animations.push(el.animate([{ transform: "none" }, { transform: `translate(${x}px, ${y}px) scale(${scale})` }], timing));
+  }
   return animations;
 }
 
@@ -63,13 +95,15 @@ export function holdEntrance(places: Places, width: number, held: () => void) {
   requestAnimationFrame(wait);
 }
 
-export function enter() {
-  for (const animation of entrance) {
-    animation.play();
-    // Nothing may stay behind to change how the lyrics are drawn.
-    animation.finished.then(() => animation.cancel(), () => {});
-  }
+export function enter(done?: () => void) {
+  const running = entrance;
   entrance = [];
+  for (const animation of running) animation.play();
+  Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
+    // Nothing may stay behind to change how the lyrics are drawn.
+    for (const animation of running) animation.cancel();
+    done?.();
+  });
 }
 
 export function leave(places: Places, done: () => void) {

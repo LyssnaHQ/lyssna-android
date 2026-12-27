@@ -36,6 +36,7 @@ final class LyricsWebView extends WebView {
     private static final String PREFIX = "/lyssna-web/";
     private static final String GUIDES = PREFIX + "guide/";
     private static final String UPDATE = PREFIX + "update/";
+    private static final long WARM_MS = 1200;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final boolean compact;
     private final boolean settings;
@@ -44,6 +45,9 @@ final class LyricsWebView extends WebView {
     private Runnable gone = () -> { };
     private boolean ready;
     private boolean dead;
+    private final Runnable sleepDetached = () -> {
+        if (!dead && !isAttachedToWindow()) onPause();
+    };
     private JSONObject song;
     private boolean hasTransport;
     private long lastPosition;
@@ -170,11 +174,30 @@ final class LyricsWebView extends WebView {
         return dead;
     }
 
+    @Override protected void onAttachedToWindow() {
+        main.removeCallbacks(sleepDetached);
+        super.onAttachedToWindow();
+    }
+
     @Override public void destroy() {
         dead = true;
         ready = false;
+        main.removeCallbacks(sleepDetached);
         LyssnaPreferences.unwatch(this);
         super.destroy();
+    }
+
+    /** Lets a detached preloaded page finish mounting, decoding artwork and compiling WebGL before sleeping. */
+    private void warmDetached() {
+        if (dead || isAttachedToWindow()) return;
+        main.removeCallbacks(sleepDetached);
+        onResume();
+        main.postDelayed(sleepDetached, WARM_MS);
+    }
+
+    void sleepDetached() {
+        main.removeCallbacks(sleepDetached);
+        if (!dead) onPause();
     }
 
     boolean ready() {
@@ -188,6 +211,18 @@ final class LyricsWebView extends WebView {
     /** Starts a page that was waiting out of sight at the current line, as a new page would. */
     void open() {
         if (ready && hasTransport) send("lyssnaOpen", transportJson());
+    }
+
+    /** Snaps and places in one JS call so opening takes a single renderer round-trip. */
+    void openAndPlace(String places, int width) {
+        if (ready && hasTransport && places != null) {
+            pendingPlaces = null;
+            float widthDp = width / getResources().getDisplayMetrics().density;
+            evaluateJavascript("window.lyssnaOpen?.(" + transportJson() + ");window.lyssnaPlace?.(" + places + "," + widthDp + ")", null);
+            return;
+        }
+        open();
+        if (places != null) place(places, width);
     }
 
     /** Lays the page out over the player and reports the player command "placed", ready for enter(). */
@@ -217,7 +252,10 @@ final class LyricsWebView extends WebView {
     void setSong(JSONObject song) {
         if (song == this.song || this.song != null && song.toString().equals(this.song.toString())) return;
         this.song = song;
-        if (ready) send("lyssnaSong", song.toString());
+        if (ready) {
+            if (!isAttachedToWindow()) warmDetached();
+            send("lyssnaSong", song.toString());
+        }
     }
 
     void setPlayback(long position, boolean playing, long duration) {
@@ -294,7 +332,6 @@ final class LyricsWebView extends WebView {
             main.post(() -> {
                 if (dead) return;
                 ready = true;
-                if (!isAttachedToWindow()) onPause();
                 if (song != null) send("lyssnaSong", song.toString());
                 if (hasTransport) send("lyssnaTransport", transportJson());
                 if (!"{}".equals(controls)) send("lyssnaControls", controls);
@@ -303,6 +340,10 @@ final class LyricsWebView extends WebView {
                     int width = pendingWidth;
                     pendingPlaces = null;
                     send("lyssnaPlace", places + "," + width / getResources().getDisplayMetrics().density);
+                }
+                if (!isAttachedToWindow()) {
+                    if (song != null) warmDetached();
+                    else onPause();
                 }
             });
         }

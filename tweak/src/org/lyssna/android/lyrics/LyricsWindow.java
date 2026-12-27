@@ -30,6 +30,7 @@ final class LyricsWindow extends Dialog {
     private boolean gone;
     private boolean entered;
     private boolean settled;
+    private boolean homeHidden;
     private boolean leaving;
     private boolean leaveOnceOpen;
     private boolean ignoring;
@@ -110,7 +111,7 @@ final class LyricsWindow extends Dialog {
         drawBehindBars(window);
         ScreenSpeed.set(window, true);
         player = new PlayerStage(owner);
-        pane = InAppLyrics.fullscreenPane(owner, player.places(), this::leave, this::enter, this::finish);
+        pane = InAppLyrics.fullscreenPane(owner, player.places(), this::leave, this::enter, this::hideHome, this::finish);
         // Nearly clear rather than hidden, so the page draws before it fades in.
         pane.setAlpha(0.01f);
         setContentView(pane, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -137,6 +138,7 @@ final class LyricsWindow extends Dialog {
     @Override public void dismiss() {
         if (showing == this) showing = null;
         leaving = true;
+        homeHidden = false;
         showHome(true);
         if (player != null) player.show();
         super.dismiss();
@@ -153,6 +155,7 @@ final class LyricsWindow extends Dialog {
     private void leave(Runnable after) {
         if (leaving) return;
         leaving = true;
+        homeHidden = false;
         showHome(true);
         this.after = after;
         if (pane.ready() && entered) {
@@ -162,6 +165,12 @@ final class LyricsWindow extends Dialog {
             pane.animate().alpha(0).setDuration(FADE_MS).withEndAction(this::finish);
         }
         player.fadeIn(FADE_MS);
+    }
+
+    private void hideHome() {
+        if (homeHidden || leaving || !entered) return;
+        homeHidden = true;
+        showHome(false);
     }
 
     private void finish() {
@@ -193,7 +202,7 @@ final class LyricsWindow extends Dialog {
         pane.postDelayed(() -> {
             settled = true;
             if (leaveOnceOpen) leave();
-            else if (!leaving) showHome(false);
         }, FADE_MS);
+        pane.postDelayed(this::hideHome, FADE_MS + 150);
     }
 }

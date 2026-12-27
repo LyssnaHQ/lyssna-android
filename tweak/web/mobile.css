@@ -129,9 +129,18 @@ body {
   display: none;
 }
 
-/* Lines outside the screen skip their blur, which costs a layer each, and their paint. Browsing already shows every line sharp. */
-.android-lyrics .lyric-line[data-far],
-.android-lyrics .lyrics-display[data-following="false"] > .lyric-scroll > .lyric-line {
+/* Browsing shows every line sharp. Keep computed filter unchanged on [data-far] (visibility: hidden already skips layers/paint) so entering the observer margin never launches spurious blur transitions. */
+.android-lyrics .lyrics-display[data-following="false"] > .lyric-scroll > .lyric-line,
+.android-lyrics .lyric-line.active {
+  filter: none;
+}
+
+.android-lyrics .lyric-syllable:not(.emphasis):not([data-lit]),
+.android-lyrics .lyric-letter:not([data-lit]) {
+  filter: none;
+}
+
+.android-lyrics .lyric-line.voice-tail:not(.active).has-voice .lyric-main:not([data-voice-fading]) {
   filter: none;
 }
 
