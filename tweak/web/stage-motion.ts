@@ -2,6 +2,8 @@
 export type Places = Partial<Record<"seek" | "devices" | "shuffle" | "previous" | "play" | "next" | "repeat" | "lyrics", [number, number]>>;
 
 const DURATION = 230;
+// Too faint to see, but not fully clear, so the page is drawn before its fade starts instead of during it.
+const UNSEEN = 0.004;
 const EASING = "cubic-bezier(0.42, 0, 0.58, 1)";
 // The player's buttons are drawn this much larger than the ones here.
 const CONTROLS = { devices: 0.9, shuffle: 1.14, previous: 1.25, play: 64 / 56, next: 1.25, repeat: 1.13, lyrics: 0.95 } as const;
@@ -36,7 +38,8 @@ function move(places: Places, leaving: boolean): Animation[] {
     duration: DURATION, easing: EASING, fill: "both", direction: leaving ? "normal" : "reverse",
   };
   // Batch all style/layout reads before starting any animations to avoid interleaved style/layout flushes.
-  const fadeTargets = fading(page);
+  const fadeTargets = fading(page).map((element) => ({ element, shown: getComputedStyle(element).opacity }));
+  const clear = leaving ? 0 : UNSEEN;
   const buttons = page.querySelectorAll(".player-buttons > button");
   const trackEl = page.querySelector(".player-track");
   const track = trackEl!.getBoundingClientRect();
@@ -61,10 +64,10 @@ function move(places: Places, leaving: boolean): Animation[] {
     });
   }
 
-  const animations = fadeTargets.map((element) => element.animate([{}, { opacity: 0 }], timing));
+  const animations = fadeTargets.map(({ element, shown }) => element.animate([{ opacity: shown }, { opacity: clear }], timing));
   for (const { el, place, scale, box } of glideSpecs) {
     if (!place) {
-      animations.push(el.animate([{}, { opacity: 0 }], timing));
+      animations.push(el.animate([{}, { opacity: clear }], timing));
       continue;
     }
     const x = place[0] - box.left - box.width / 2;
@@ -75,9 +78,17 @@ function move(places: Places, leaving: boolean): Animation[] {
 }
 
 let entrance: Animation[] = [];
+let departure: Animation[] = [];
+
+/** The last closing fade still holds the page clear, and an entrance would otherwise fade in from that to nothing. */
+export function undoLeave() {
+  for (const animation of departure) animation.cancel();
+  departure = [];
+}
 
 /** Holds the page at the first moment of its entrance, until it is on screen. */
 export function holdEntrance(places: Places, width: number, held: () => void) {
+  undoLeave();
   const capture = () => {
     entrance = move(places, false);
     for (const animation of entrance) animation.pause();
@@ -97,6 +108,8 @@ export function holdEntrance(places: Places, width: number, held: () => void) {
 
 export function enter(done?: () => void) {
   const running = entrance;
+  // Android asks again after its longest wait, by when the entrance may already be running.
+  if (!running.length) return;
   entrance = [];
   for (const animation of running) animation.play();
   Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
@@ -107,5 +120,6 @@ export function enter(done?: () => void) {
 }
 
 export function leave(places: Places, done: () => void) {
-  Promise.allSettled(move(places, true).map((animation) => animation.finished)).then(done);
+  departure = move(places, true);
+  Promise.allSettled(departure.map((animation) => animation.finished)).then(done);
 }

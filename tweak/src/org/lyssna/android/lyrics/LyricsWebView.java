@@ -300,7 +300,10 @@ final class LyricsWebView extends WebView {
         if (!ready) return;
         postVisualStateCallback(0, new VisualStateCallback() {
             @Override public void onComplete(long request) {
-                action.run();
+                if (!isAttachedToWindow()) return;
+                // The page is only ready to be drawn, and its first drawing can take 100 ms. A fade started now would lose that time.
+                getViewTreeObserver().registerFrameCommitCallback(() -> main.post(action));
+                invalidate();
             }
         });
     }

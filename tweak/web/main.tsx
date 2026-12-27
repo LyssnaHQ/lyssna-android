@@ -16,7 +16,7 @@ import { follow, lyricsFor, resetFollower, sampleAt, stopped, trackFor, useFarLi
 import type { Playing } from "./settings";
 import type { AccountState } from "./account";
 import type { UpdateState } from "./update";
-import { enter, holdEntrance, leave, type Places } from "./stage-motion";
+import { enter, holdEntrance, leave, undoLeave, type Places } from "./stage-motion";
 import "@fontsource-variable/inter/opsz.css";
 import "@fontsource/metropolis/latin-400.css";
 import "@fontsource/metropolis/latin-500.css";
@@ -139,6 +139,7 @@ function AndroidLyrics() {
     };
     window.lyssnaTransport = (next) => setClock((prev) => follow(prev, next));
     window.lyssnaOpen = (next) => {
+      undoLeave();
       resetFollower();
       window.dispatchEvent(new Event("lyssna-snap"));
       flushSync(() => {
