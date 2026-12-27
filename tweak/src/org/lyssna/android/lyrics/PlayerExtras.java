@@ -43,6 +43,8 @@ final class PlayerExtras {
     private LyricsWebView lines;
     private Object card;
     private View cover;
+    private boolean playing;
+    private boolean drawn = true;
 
     private PlayerExtras(LinearLayout footer) {
         Context context = footer.getContext();
@@ -162,16 +164,25 @@ final class PlayerExtras {
 
     void setPlayback(long position, boolean playing, long duration, long sampledAt) {
         lines.setPlayback(position, playing, duration, sampledAt);
+        this.playing = playing;
+        updateSpeed();
     }
 
     void setDrawn(boolean drawn) {
         if (drawn) lines.onResume();
         else lines.onPause();
+        this.drawn = drawn;
+        updateSpeed();
+    }
+
+    private void updateSpeed() {
+        ScreenSpeed.set(LyricsWindow.activityOf(holder.getContext()), playing && drawn && holder.isShown());
     }
 
     private void show(boolean shown) {
         holder.setVisibility(shown ? View.VISIBLE : View.GONE);
         if (hostLines != null) hostLines.setVisibility(shown ? View.GONE : View.VISIBLE);
+        updateSpeed();
     }
 
     private static void addButton(ViewGroup row) {

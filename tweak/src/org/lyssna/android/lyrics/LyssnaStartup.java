@@ -14,6 +14,7 @@ public final class LyssnaStartup extends ContentProvider {
         if (!(getContext().getApplicationContext() instanceof Application app)) return false;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity activity) {
+                if (activity.getClass().getName().equals(LyssnaUpdates.HOME)) LyricsWindow.watchHome(activity);
                 LyssnaUpdates.resumed(activity);
                 LyssnaAccount.resumed(activity);
                 LoginGuide.resumed(activity);

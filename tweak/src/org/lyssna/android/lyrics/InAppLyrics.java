@@ -933,6 +933,7 @@ public final class InAppLyrics {
                 }
             }
             if (!compact && view != null) view.setControls(controls(transport));
+            if (!compact && transport != null) LyricsWindow.setPlaying(transport.playing());
             if (compact && song != null && getWindowVisibility() == VISIBLE) {
                 FullscreenPage.prepare(this, song);
             }

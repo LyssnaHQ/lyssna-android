@@ -21,6 +21,7 @@ final class LyricsWindow extends Dialog {
     private static final long LONGEST_LEAVE_MS = 600;
     private static LyricsWindow showing;
     private static WeakReference<Activity> host = new WeakReference<>(null);
+    private static WeakReference<Activity> home = new WeakReference<>(null);
 
     private final Activity owner;
     private InAppLyrics.LyricsPane pane;
@@ -42,6 +43,20 @@ final class LyricsWindow extends Dialog {
     static void watch(Context context) {
         Activity activity = activityOf(context);
         if (activity != null) host = new WeakReference<>(activity);
+    }
+
+    static void watchHome(Activity activity) {
+        home = new WeakReference<>(activity);
+    }
+
+    /** The player lets Android see through it, so Spotify's home would go on drawing under the lyrics. */
+    private static void showHome(boolean shown) {
+        Activity activity = home.get();
+        if (activity != null && !activity.isDestroyed()) activity.setVisible(shown);
+    }
+
+    static void setPlaying(boolean playing) {
+        if (showing != null) ScreenSpeed.set(showing.getWindow(), playing);
     }
 
     static void forget(Activity closed) {
@@ -93,6 +108,7 @@ final class LyricsWindow extends Dialog {
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         window.setWindowAnimations(0);
         drawBehindBars(window);
+        ScreenSpeed.set(window, true);
         player = new PlayerStage(owner);
         pane = InAppLyrics.fullscreenPane(owner, player.places(), this::leave, this::enter, this::finish);
         // Nearly clear rather than hidden, so the page draws before it fades in.
@@ -121,6 +137,7 @@ final class LyricsWindow extends Dialog {
     @Override public void dismiss() {
         if (showing == this) showing = null;
         leaving = true;
+        showHome(true);
         if (player != null) player.show();
         super.dismiss();
     }
@@ -136,6 +153,7 @@ final class LyricsWindow extends Dialog {
     private void leave(Runnable after) {
         if (leaving) return;
         leaving = true;
+        showHome(true);
         this.after = after;
         if (pane.ready() && entered) {
             pane.leave(player.places());
@@ -175,6 +193,7 @@ final class LyricsWindow extends Dialog {
         pane.postDelayed(() -> {
             settled = true;
             if (leaveOnceOpen) leave();
+            else if (!leaving) showHome(false);
         }, FADE_MS);
     }
 }

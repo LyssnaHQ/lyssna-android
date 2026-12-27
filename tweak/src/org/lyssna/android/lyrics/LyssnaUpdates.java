@@ -46,7 +46,7 @@ final class LyssnaUpdates {
 
     private static final String TAG = "LyssnaUpdates";
     private static final String INSTALLED = "org.lyssna.android.UPDATE_RESULT";
-    private static final String HOME = "com.spotify.music.SpotifyMainActivity";
+    static final String HOME = "com.spotify.music.SpotifyMainActivity";
     private static final long CHECK_EVERY_MS = 6 * 60 * 60 * 1000L;
     private static final long FIRST_CHECK_MS = 4_000;
     private static final long ANSWER_MS = 6_000;
